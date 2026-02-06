@@ -47,10 +47,7 @@ void FMockFeatures::BuildMockFeatureSet(TArray<FBuildingFeature>& OutBuildings, 
     OutRoads = BuildMockRoads();
 }
 
-
-/**
- * Generates 3 simple buildings with defined base polygons, tags, etc.
- */
+//Generates features for 3 simple buildings with defined base polygons, tags, etc. 
 TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings()
 {
     TArray<FBuildingFeature> Buildings;
@@ -96,4 +93,46 @@ TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings()
     }
 
     return Buildings;
+}
+
+//Generates features for 2 simple roads
+TArray<FRoadFeature> FMockFeatures::BuildMockRoads()
+{
+    TArray<FRoadFeature> Roads;
+    Roads.Reserve(2);
+
+    // Road 1: Straight residential road
+    {
+        FRoadFeature R;
+        R.SourceId = 2001;
+        R.Centerline = {
+            FVector2D(-25.f, 0.f),
+            FVector2D(25.f, 0.f)
+        };
+        R.WidthMeters = 7.f;
+        R.Tags = MakeTags({
+            {TEXT("highway"), TEXT("residential")},
+            {TEXT("name"), TEXT("Mock Street")}
+            });
+        Roads.Add(MoveTemp(R));
+    }
+
+    // Road 2: L-shaped footway
+    {
+        FRoadFeature R;
+        R.SourceId = 2002;
+        R.Centerline = {
+            FVector2D(0.f, -20.f),
+            FVector2D(0.f, -5.f),
+            FVector2D(10.f, -5.f)
+        };
+        R.WidthMeters = 3.f;
+        R.Tags = MakeTags({
+            {TEXT("highway"), TEXT("footway")},
+            {TEXT("name"), TEXT("Mock Path")}
+            });
+        Roads.Add(MoveTemp(R));
+    }
+
+    return Roads;
 }
