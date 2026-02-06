@@ -15,7 +15,7 @@ Saved/
 *.vcxproj
 *.vcxproj.filters
 *.vcxproj.user
-*.vs/
+.vs/
 .vscode/
 
 # UBT / logs
@@ -50,3 +50,10 @@ Saved/Logs/
 Plugins/**/Binaries/
 Plugins/**/Intermediate/
 ##########
+
+# Visual Studio / editor caches
+.vs/
+.vscode/
+.idea/
+*.user
+
