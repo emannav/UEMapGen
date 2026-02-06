@@ -35,3 +35,65 @@ static TArray<FVector2D> MakeClosedRectFootprint(float MinX, float MinY, float M
         {MinX, MinY}
     };
 }
+
+/**
+ * Populates the provided arrays with mock buildings and roads
+ * 
+ * Stand-in method only
+ */
+void FMockFeatures::BuildMockFeatureSet(TArray<FBuildingFeature>& OutBuildings, TArray<FRoadFeature>& OutRoads)
+{
+    OutBuildings = BuildMockBuildings();
+    OutRoads = BuildMockRoads();
+}
+
+
+/**
+ * Generates 3 simple buildings with defined base polygons, tags, etc.
+ */
+TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings()
+{
+    TArray<FBuildingFeature> Buildings;
+    Buildings.Reserve(3);
+
+    // Building 1: Fake residential block
+    { // Side note: C++ allows independent scopes within methods
+        FBuildingFeature buil; // Makes local variable B of type FBuildingFeature
+        buil.SourceId = 1001;
+        buil.Footprint = MakeClosedRectFootprint(-10.f, -8.f, -2.f, 4.f); // meters
+        buil.HeightMeters = 12.f; // ~4 floors
+        buil.Tags = MakeTags({
+            {TEXT("building"), TEXT("residential")},
+            {TEXT("name"), TEXT("Mock House A")}
+            });
+        Buildings.Add(MoveTemp(buil)); // MoveTemp moves contents instead of copying whole arg
+    }
+
+    // Building 2: Fake commercial building
+    {
+        FBuildingFeature buil;
+        buil.SourceId = 1002;
+        buil.Footprint = MakeClosedRectFootprint(4.f, -6.f, 16.f, 6.f);
+        buil.HeightMeters = 28.f;
+        buil.Tags = MakeTags({
+            {TEXT("building"), TEXT("commercial")},
+            {TEXT("name"), TEXT("Mock Plaza")}
+            });
+        Buildings.Add(MoveTemp(buil));
+    }
+
+    // Building 3: Fake utility building
+    {
+        FBuildingFeature buil;
+        buil.SourceId = 1003;
+        buil.Footprint = MakeClosedRectFootprint(-18.f, 10.f, -12.f, 16.f);
+        buil.HeightMeters = 6.f;
+        buil.Tags = MakeTags({
+            {TEXT("building"), TEXT("service")},
+            {TEXT("name"), TEXT("Mock Utility")}
+            });
+        Buildings.Add(MoveTemp(buil));
+    }
+
+    return Buildings;
+}
