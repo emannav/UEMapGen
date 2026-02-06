@@ -16,3 +16,22 @@ static TMap<FString, FString> MakeTags(std::initializer_list<TPair<FString, FStr
     }
     return Tags;
 }
+
+/**
+ * Allows building generation to be a filled 2D shape, not just an outline.
+ * Defines the area a building will occupy in terms of boundaries and interior.
+ * Rectangle chosen as it is the simplest valid polygon.
+ * 
+ * All coords defined in local space (X,Y) as meters.
+ */
+static TArray<FVector2D> MakeClosedRectFootprint(float MinX, float MinY, float MaxX, float MaxY)
+{
+    // Closed polygon thus last equals first.
+    return {
+        {MinX, MinY},
+        {MaxX, MinY},
+        {MaxX, MaxY},
+        {MinX, MaxY},
+        {MinX, MinY}
+    };
+}
