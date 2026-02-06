@@ -1,0 +1,28 @@
+#pragma once /*Header file only included once per compilation*/
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "WorldGenerator.generated.h"
+
+/**
+ * Entry point for world generation
+ *
+ * Will eventually command:
+ *  - data ingestion
+ *  - feature extraction
+ *  - procedural generation
+ *
+ * For now, just a stable integration point.
+ */
+UCLASS()
+class GEOTWIN_API AWorldGenerator : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    AWorldGenerator();
+
+    /** Temporary hook for testing generation flow. */
+    UFUNCTION(CallInEditor, Category = "World Generation")
+    void Generate();
+};
