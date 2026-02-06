@@ -1,0 +1,52 @@
+##########
+# Unreal Engine generated files
+
+# Build results
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# UE project files
+*.sln
+*.xcodeproj
+*.xcworkspace
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.vs/
+.vscode/
+
+# UBT / logs
+*.log
+
+# Crash reports
+*.dmp
+##########
+
+##########
+# OS / Editor files most gitignores ignore
+.DS_Store
+Thumbs.db
+##########
+
+##########
+# Rider / Visual Studio caches
+
+.idea/
+*.user
+##########
+
+##########
+Unreal autosaves
+
+Saved/Autosaves/
+Saved/Logs/
+##########
+
+##########
+# We DO NOT want to ignore Plugins/ merely the personal folders not needed for the git repo
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+##########
