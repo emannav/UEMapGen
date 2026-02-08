@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "Interaction/FeatureType.h"
+#include "Features/FeatureType.h"
 #include "FeatureMetadataComponent.generated.h"
 
 /**
