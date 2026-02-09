@@ -57,6 +57,16 @@ static void GetFootprintScale2D(const TArray<FVector2D>& Points, FVector2D& OutM
     }
 }
 
+// Implement Unreal's built-in cube mesh for easy generation
+static UStaticMesh* GetEngineCubeMesh()
+{
+    // Built-in cube mesh path
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
+        TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+    return CubeMesh.Object;
+}
+
 // Simple method to clear all generated actors.
 void AWorldGenerator::ClearGenerated()
 {
@@ -72,44 +82,21 @@ void AWorldGenerator::ClearGenerated()
     UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared all generated actors"));
 }
 
-// Implement Unreal's built-in cube mesh for easy generation
-static UStaticMesh* GetEngineCubeMesh()
-{
-    // Built-in cube mesh path
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
-        TEXT("/Engine/BasicShapes/Cube.Cube"));
-
-    return CubeMesh.Object;
-}
-
 void AWorldGenerator::Generate()
 {
     UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
 
+    ClearGenerated(); // Remove previously generated to prevent memory exhaustion.
+
     // Temporary: pulls mock data to validate integration
     TArray<FBuildingFeature> Buildings;
     TArray<FRoadFeature> Roads;
-
     FMockFeatures::BuildMockFeatureSet(Buildings, Roads);
 
-    UE_LOG(LogTemp, Warning, TEXT("Mock buildings: %d, mock roads: %d"),
-        Buildings.Num(), Roads.Num());
-
-    // Temporary: showcases metadata attachment for UI/interaction
-    if (Buildings.Num() > 0)
+    UStaticMesh* CubeMesh = GetEngineCubeMesh();
+    if (!CubeMesh)
     {
-        AActor* DummyActor = GetWorld()->SpawnActor<AActor>();
-
-        UFeatureMetadataComponent* Meta =
-            NewObject<UFeatureMetadataComponent>(DummyActor);
-
-        Meta->SourceId = Buildings[0].SourceId;
-        Meta->Tags = Buildings[0].Tags;
-        Meta->FeatureType = EFeatureType::Building;
-
-        Meta->RegisterComponent();
-        DummyActor->AddInstanceComponent(Meta);
-
-        UE_LOG(LogTemp, Warning, TEXT("Attached metadata component to dummy actor"));
+        UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Could not load Cube mesh"));
+        return;
     }
 }
