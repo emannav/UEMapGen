@@ -57,6 +57,15 @@ static void GetFootprintScale2D(const TArray<FVector2D>& Points, FVector2D& OutM
     }
 }
 
+// Implement Unreal's built-in cube mesh for easy generation
+static UStaticMesh* GetEngineCubeMesh()
+{
+    // Built-in cube mesh path
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
+        TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+    return CubeMesh.Object;
+}
 
 void AWorldGenerator::Generate()
 {
