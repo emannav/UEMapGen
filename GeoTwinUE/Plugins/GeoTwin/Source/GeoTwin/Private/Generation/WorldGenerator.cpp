@@ -57,6 +57,21 @@ static void GetFootprintScale2D(const TArray<FVector2D>& Points, FVector2D& OutM
     }
 }
 
+// Simple method to clear all generated actors.
+void AWorldGenerator::ClearGenerated()
+{
+    for (AActor* A : SpawnedActors)
+    {
+        if (IsValid(A))
+        {
+            A->Destroy();
+        }
+    }
+    SpawnedActors.Empty();
+
+    UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared all generated actors"));
+}
+
 // Implement Unreal's built-in cube mesh for easy generation
 static UStaticMesh* GetEngineCubeMesh()
 {
