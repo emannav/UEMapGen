@@ -25,4 +25,11 @@ public:
     /** Temporary hook for testing generation flow. */
     UFUNCTION(CallInEditor, Category = "World Generation")
     void Generate();
+
+    UFUNCTION(CallInEditor, Category = "World Generation")
+    void ClearGenerated();
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<AActor>> SpawnedActors;
+
 };
