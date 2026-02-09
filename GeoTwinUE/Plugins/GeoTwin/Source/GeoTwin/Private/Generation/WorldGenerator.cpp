@@ -17,7 +17,7 @@ AWorldGenerator::AWorldGenerator()
     PrimaryActorTick.bCanEverTick = false;
 }
 
-static FVector2D GetAnchorCenter2D(const TArray<FVector2D>& Points)
+static FVector2D GetAnchorCentre2D(const TArray<FVector2D>& Points)
 {
     // Needs a closed polygon and ignores last duplicate point.
     const int32 Count = Points.Num();
@@ -98,5 +98,50 @@ void AWorldGenerator::Generate()
     {
         UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Could not load Cube mesh"));
         return;
+    }
+
+    // Building generation; simple cube approximations
+    for (const FBuildingFeature& B : Buildings)
+    {
+        // A valid building footprint must be a closed polygon (min 4 points); sanity check
+        if (B.Footprint.Num() < 4)
+            continue;
+
+        const FVector2D Centre = GetAnchorCentre2D(B.Footprint);
+
+        FVector2D Min, Max;
+        GetFootprintScale2D(B.Footprint, Min, Max);
+
+        const float WidthM = FMath::Max(0.5f, Max.X - Min.X);
+        const float DepthM = FMath::Max(0.5f, Max.Y - Min.Y);
+        const float HeightM = FMath::Max(0.5f, B.HeightMeters);
+
+        // Unreal units = cm. Our features = m. Convert here (*100.f).
+        const FVector SpawnLocationCm(Centre.X * 100.f, Centre.Y * 100.f, (HeightM * 100.f) * 0.5f); 
+        AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), SpawnLocationCm, FRotator::ZeroRotator);
+        // Spawn succeeds
+        if (!BuildingActor) continue;
+
+        // Visual: cube scaled to match bounds/height
+        UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BuildingActor);
+        MeshComp->SetStaticMesh(CubeMesh);
+
+        // Cube is 100cm in engine basic shapes by default, so scale relative to that.
+        const FVector Scale((WidthM * 100.f) / 100.f, (DepthM * 100.f) / 100.f, (HeightM * 100.f) / 100.f);
+        MeshComp->SetWorldScale3D(Scale);
+
+        MeshComp->RegisterComponent();
+        BuildingActor->SetRootComponent(MeshComp);
+        BuildingActor->AddInstanceComponent(MeshComp);
+
+        // Metadata
+        UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(BuildingActor);
+        Meta->SourceId = B.SourceId;
+        Meta->Tags = B.Tags;
+        Meta->FeatureType = EFeatureType::Building;
+        Meta->RegisterComponent();
+        BuildingActor->AddInstanceComponent(Meta);
+
+        SpawnedActors.Add(BuildingActor);
     }
 }
