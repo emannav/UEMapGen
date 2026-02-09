@@ -32,4 +32,12 @@ public:
     UPROPERTY(Transient)
     TArray<TObjectPtr<AActor>> SpawnedActors;
 
+    // Mesh assets used for building generation.
+    // CubeMesh is a constructor set fallback.
+    UPROPERTY(Transient)
+    TObjectPtr<UStaticMesh> CubeMesh;
+
+    // BuildingMesh can be overridden instance specific in the editor.
+    UPROPERTY(EditAnywhere, Category = "World Generation")
+    TObjectPtr<UStaticMesh> BuildingMesh;
 };
