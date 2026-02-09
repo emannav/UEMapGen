@@ -154,4 +154,49 @@ void AWorldGenerator::Generate()
 
         SpawnedActors.Add(BuildingActor);
     }
+
+    // Road generation; simple debug line
+    for (const FRoadFeature& R : Roads)
+    {
+        if (R.Centerline.Num() < 2)
+            continue;
+
+        // DrawDebugLine uses world space i.e. cm
+        for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
+        {
+            const FVector A(R.Centerline[i].X * 100.f, R.Centerline[i].Y * 100.f, 10.f);
+            const FVector B(R.Centerline[i + 1].X * 100.f, R.Centerline[i + 1].Y * 100.f, 10.f);
+
+            DrawDebugLine(GetWorld(), A, B, FColor::Green, /*bPersistentLines*/ true, /*LifeTime*/ 0.f, /*DepthPriority*/ 0, /*Thickness*/ 8.f);
+        }
+
+        // Spawns lightweight road actor solely for selection/metadata
+        const FVector2D First = R.Centerline[0];
+        const FVector LocationCm(First.X * 100.f, First.Y * 100.f, 0.f);
+
+        AActor* RoadActor = GetWorld()->SpawnActor<AActor>(
+            AActor::StaticClass(),
+            LocationCm,
+            FRotator::ZeroRotator
+        );
+        if (!RoadActor) continue;
+
+        // Minimal root component so the actor has a stable transform
+        USceneComponent* Root = NewObject<USceneComponent>(RoadActor);
+        RoadActor->SetRootComponent(Root);
+        Root->RegisterComponent();
+        RoadActor->AddInstanceComponent(Root);
+
+        // Metadata
+        UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
+        Meta->SourceId = R.SourceId;
+        Meta->Tags = R.Tags;
+        Meta->FeatureType = EFeatureType::Road;
+        Meta->RegisterComponent();
+        RoadActor->AddInstanceComponent(Meta);
+
+        SpawnedActors.Add(RoadActor);
+
+    }
+
 }
