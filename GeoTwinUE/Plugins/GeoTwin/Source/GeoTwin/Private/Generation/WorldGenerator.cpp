@@ -75,6 +75,9 @@ void AWorldGenerator::ClearGenerated()
     }
     SpawnedActors.Empty();
 
+    // Removes DebugLines; a way to remove our "roads" after deletion
+    FlushPersistentDebugLines(GetWorld());
+
     UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared all generated actors"));
 }
 
