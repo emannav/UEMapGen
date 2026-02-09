@@ -63,6 +63,21 @@ static void GetFootprintScale2D(const TArray<FVector2D>& Points, FVector2D& OutM
     }
 }
 
+// Get associated name for feature and use it for feature display
+static FString GetFeatureDisplayName(
+    const TMap<FString, FString>& Tags,
+    const FString& FallbackPrefix,
+    int64 SourceId)
+{
+    if (const FString* NameTag = Tags.Find(TEXT("name")))
+    {
+        return *NameTag;
+    }
+
+    return FString::Printf(TEXT("%s_%lld"), *FallbackPrefix, SourceId);
+}
+
+
 // Simple method to clear all generated actors.
 void AWorldGenerator::ClearGenerated()
 {
@@ -155,6 +170,16 @@ void AWorldGenerator::Generate()
         Meta->RegisterComponent();
         BuildingActor->AddInstanceComponent(Meta);
 
+        // Appropriately name the actor
+        const FString BuildingLabel = GetFeatureDisplayName(
+            B.Tags,
+            TEXT("Building"),
+            B.SourceId
+        );
+
+        BuildingActor->SetActorLabel(BuildingLabel);
+
+
         SpawnedActors.Add(BuildingActor);
     }
 
@@ -197,6 +222,16 @@ void AWorldGenerator::Generate()
         Meta->FeatureType = EFeatureType::Road;
         Meta->RegisterComponent();
         RoadActor->AddInstanceComponent(Meta);
+
+        // Appropriately name the actor
+        const FString RoadLabel = GetFeatureDisplayName(
+            R.Tags,
+            TEXT("Road"),
+            R.SourceId
+        );
+
+        RoadActor->SetActorLabel(RoadLabel);
+
 
         SpawnedActors.Add(RoadActor);
 
