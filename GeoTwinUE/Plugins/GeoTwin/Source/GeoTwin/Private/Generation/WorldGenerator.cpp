@@ -27,13 +27,7 @@ static FVector2D GetAnchorCenter2D(const TArray<FVector2D>& Points)
     }
 
     // Ensures all points are processed unless the last is a duplicate.
-    const int32 End;
-    if (Points[0] == Points[Count - 1]) {
-        End = Count - 1;
-    }
-    else {
-        End = Count;
-    }
+    const int32 End = (Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
 
     FVector2D Sum(0, 0); // Initialises vector Sum
     // Produce the mean vector i.e. the centre point
@@ -42,6 +36,27 @@ static FVector2D GetAnchorCenter2D(const TArray<FVector2D>& Points)
     }
     return Sum / float(End);
 }
+
+// Get bounds axis alligne from flat footprint
+static void GetFootprintScale2D(const TArray<FVector2D>& Points, FVector2D& OutMin, FVector2D& OutMax)
+{
+    OutMin = FVector2D(FLT_MAX, FLT_MAX); // Starting large ensures first real point becomes initial bounds.    
+    OutMax = FVector2D(-FLT_MAX, -FLT_MAX); // Starting small ensures first real point becomes initial bounds. 
+
+    // Ensures all points are processed unless the last is a duplicate.
+    const int32 Count = Points.Num();
+    const int32 End = (Count > 1 && Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
+
+    // Iterate through each point and increase bounds to include it.
+    for (int32 i = 0; i < End; ++i)
+    {
+        OutMin.X = FMath::Min(OutMin.X, Points[i].X);
+        OutMin.Y = FMath::Min(OutMin.Y, Points[i].Y);
+        OutMax.X = FMath::Max(OutMax.X, Points[i].X);
+        OutMax.Y = FMath::Max(OutMax.Y, Points[i].Y);
+    }
+}
+
 
 void AWorldGenerator::Generate()
 {
