@@ -1,9 +1,46 @@
 #include "Generation/WorldGenerator.h"
+
+// Built-in Unreal generation headers
+#include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
+
+// Self made headers
 #include "Features/MockFeatures.h"
+#include "Interaction/FeatureMetadataComponent.h"
+#include "Features/FeatureType.h"
 
 AWorldGenerator::AWorldGenerator()
 {
     PrimaryActorTick.bCanEverTick = false;
+}
+
+static FVector2D GetAnchorCenter2D(const TArray<FVector2D>& Points)
+{
+    // Needs a closed polygon and ignores last duplicate point.
+    const int32 Count = Points.Num();
+
+    if (Count < 3) {
+        return FVector2D::ZeroVector;
+    }
+
+    // Ensures all points are processed unless the last is a duplicate.
+    const int32 End;
+    if (Points[0] == Points[Count - 1]) {
+        End = Count - 1;
+    }
+    else {
+        End = Count;
+    }
+
+    FVector2D Sum(0, 0); // Initialises vector Sum
+    // Produce the mean vector i.e. the centre point
+    for (int32 i = 0; i < End; ++i) {
+        Sum += Points[i];
+    }
+    return Sum / float(End);
 }
 
 void AWorldGenerator::Generate()
