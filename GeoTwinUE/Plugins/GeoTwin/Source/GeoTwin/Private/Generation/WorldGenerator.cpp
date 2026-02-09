@@ -15,7 +15,13 @@
 AWorldGenerator::AWorldGenerator()
 {
     PrimaryActorTick.bCanEverTick = false;
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(
+        TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+    CubeMesh = CubeFinder.Object;
 }
+
 
 static FVector2D GetAnchorCentre2D(const TArray<FVector2D>& Points)
 {
@@ -57,16 +63,6 @@ static void GetFootprintScale2D(const TArray<FVector2D>& Points, FVector2D& OutM
     }
 }
 
-// Implement Unreal's built-in cube mesh for easy generation
-static UStaticMesh* GetEngineCubeMesh()
-{
-    // Built-in cube mesh path
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(
-        TEXT("/Engine/BasicShapes/Cube.Cube"));
-
-    return CubeMesh.Object;
-}
-
 // Simple method to clear all generated actors.
 void AWorldGenerator::ClearGenerated()
 {
@@ -93,12 +89,12 @@ void AWorldGenerator::Generate()
     TArray<FRoadFeature> Roads;
     FMockFeatures::BuildMockFeatureSet(Buildings, Roads);
 
-    UStaticMesh* CubeMesh = GetEngineCubeMesh();
     if (!CubeMesh)
     {
-        UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Could not load Cube mesh"));
+        UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Cube mesh not loaded"));
         return;
     }
+
 
     // Building generation; simple cube approximations
     for (const FBuildingFeature& B : Buildings)
@@ -122,9 +118,23 @@ void AWorldGenerator::Generate()
         // Spawn succeeds
         if (!BuildingActor) continue;
 
-        // Visual: cube scaled to match bounds/height
+        // Set the mesh component for the building
         UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BuildingActor);
-        MeshComp->SetStaticMesh(CubeMesh);
+        if (!MeshComp)
+        {
+            continue;
+        }
+
+        // Set the actual mesh regarding the component
+        UStaticMesh* MeshToUse = BuildingMesh ? BuildingMesh : CubeMesh;
+        if (!MeshToUse)
+        {
+            continue;
+        }
+
+        MeshComp->SetStaticMesh(MeshToUse);
+
+
 
         // Cube is 100cm in engine basic shapes by default, so scale relative to that.
         const FVector Scale((WidthM * 100.f) / 100.f, (DepthM * 100.f) / 100.f, (HeightM * 100.f) / 100.f);
