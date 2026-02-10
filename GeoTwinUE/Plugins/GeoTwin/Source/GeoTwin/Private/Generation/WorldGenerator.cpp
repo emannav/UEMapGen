@@ -15,240 +15,263 @@
 // The constructor for the class
 AWorldGenerator::AWorldGenerator()
 {
-    PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = true;
 
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(
-        TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(
+		TEXT("/Engine/BasicShapes/Cube.Cube"));
 
-    CubeMesh = CubeFinder.Object;
+	CubeMesh = CubeFinder.Object;
 
-    CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
+	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
 }
 
 static FVector2D GetAnchorCentre2D(const TArray<FVector2D>& Points)
 {
-    // Needs a closed polygon and ignores last duplicate point.
-    const int32 Count = Points.Num();
+	// Needs a closed polygon and ignores last duplicate point.
+	const int32 Count = Points.Num();
 
-    if (Count < 3) {
-        return FVector2D::ZeroVector;
-    }
+	if (Count < 3) {
+		return FVector2D::ZeroVector;
+	}
 
-    // Ensures all points are processed unless the last is a duplicate.
-    const int32 End = (Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
+	// Ensures all points are processed unless the last is a duplicate.
+	const int32 End = (Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
 
-    FVector2D Sum(0, 0); // Initialises vector Sum
-    // Produce the mean vector i.e. the centre point
-    for (int32 i = 0; i < End; ++i) {
-        Sum += Points[i];
-    }
-    return Sum / float(End);
+	FVector2D Sum(0, 0); // Initialises vector Sum
+	// Produce the mean vector i.e. the centre point
+	for (int32 i = 0; i < End; ++i) {
+		Sum += Points[i];
+	}
+	return Sum / float(End);
 }
 
 // Get bounds axis alligne from flat footprint
 static void GetFootprintScale2D(const TArray<FVector2D>& Points, FVector2D& OutMin, FVector2D& OutMax)
 {
-    OutMin = FVector2D(FLT_MAX, FLT_MAX); // Starting large ensures first real point becomes initial bounds.    
-    OutMax = FVector2D(-FLT_MAX, -FLT_MAX); // Starting small ensures first real point becomes initial bounds. 
+	OutMin = FVector2D(FLT_MAX, FLT_MAX); // Starting large ensures first real point becomes initial bounds.    
+	OutMax = FVector2D(-FLT_MAX, -FLT_MAX); // Starting small ensures first real point becomes initial bounds. 
 
-    // Ensures all points are processed unless the last is a duplicate.
-    const int32 Count = Points.Num();
-    const int32 End = (Count > 1 && Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
+	// Ensures all points are processed unless the last is a duplicate.
+	const int32 Count = Points.Num();
+	const int32 End = (Count > 1 && Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
 
-    // Iterate through each point and increase bounds to include it.
-    for (int32 i = 0; i < End; ++i)
-    {
-        OutMin.X = FMath::Min(OutMin.X, Points[i].X);
-        OutMin.Y = FMath::Min(OutMin.Y, Points[i].Y);
-        OutMax.X = FMath::Max(OutMax.X, Points[i].X);
-        OutMax.Y = FMath::Max(OutMax.Y, Points[i].Y);
-    }
+	// Iterate through each point and increase bounds to include it.
+	for (int32 i = 0; i < End; ++i)
+	{
+		OutMin.X = FMath::Min(OutMin.X, Points[i].X);
+		OutMin.Y = FMath::Min(OutMin.Y, Points[i].Y);
+		OutMax.X = FMath::Max(OutMax.X, Points[i].X);
+		OutMax.Y = FMath::Max(OutMax.Y, Points[i].Y);
+	}
 }
 
 // Get associated name for feature and use it for feature display
 static FString GetFeatureDisplayName(
-    const TMap<FString, FString>& Tags,
-    const FString& FallbackPrefix,
-    int64 SourceId)
+	const TMap<FString, FString>& Tags,
+	const FString& FallbackPrefix,
+	int64 SourceId)
 {
-    if (const FString* NameTag = Tags.Find(TEXT("name")))
-    {
-        return *NameTag;
-    }
+	if (const FString* NameTag = Tags.Find(TEXT("name")))
+	{
+		return *NameTag;
+	}
 
-    return FString::Printf(TEXT("%s_%lld"), *FallbackPrefix, SourceId);
+	return FString::Printf(TEXT("%s_%lld"), *FallbackPrefix, SourceId);
 }
 
 
 // Simple method to clear all generated actors.
 void AWorldGenerator::ClearGenerated()
 {
-    for (AActor* A : SpawnedActors)
-    {
-        if (IsValid(A))
-        {
-            A->Destroy();
-        }
-    }
-    SpawnedActors.Empty();
+	for (AActor* A : SpawnedActors)
+	{
+		if (IsValid(A))
+		{
+			A->Destroy();
+		}
+	}
+	SpawnedActors.Empty();
 
-    // Removes DebugLines; a way to remove our "roads" after deletion
-    FlushPersistentDebugLines(GetWorld());
+	// Removes DebugLines; a way to remove our "roads" after deletion
+	FlushPersistentDebugLines(GetWorld());
 
-    UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared all generated actors"));
+	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared all generated actors"));
 }
 
 void AWorldGenerator::Generate()
 {
-    UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
+	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
 
-    ClearGenerated(); // Remove previously generated to prevent memory exhaustion.
+	ClearGenerated(); // Remove previously generated to prevent memory exhaustion.
 
-    // Temporary: pulls mock data to validate integration
-    TArray<FBuildingFeature> Buildings;
-    TArray<FRoadFeature> Roads;
-    FMockFeatures::BuildMockFeatureSet(Buildings, Roads);
+	// Temporary: pulls mock data to validate integration
+	TArray<FBuildingFeature> Buildings;
+	TArray<FRoadFeature> Roads;
+	FMockFeatures::BuildMockFeatureSet(Buildings, Roads);
 
-    if (!CubeMesh)
-    {
-        UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Cube mesh not loaded"));
-        return;
-    }
-
-
-    // Building generation; simple cube approximations
-    for (const FBuildingFeature& B : Buildings)
-    {
-        // A valid building footprint must be a closed polygon (min 4 points); sanity check
-        if (B.Footprint.Num() < 4)
-            continue;
-
-        const FVector2D Centre = GetAnchorCentre2D(B.Footprint);
-
-        FVector2D Min, Max;
-        GetFootprintScale2D(B.Footprint, Min, Max);
-
-        const float WidthM = FMath::Max(0.5f, Max.X - Min.X);
-        const float DepthM = FMath::Max(0.5f, Max.Y - Min.Y);
-        const float HeightM = FMath::Max(0.5f, B.HeightMeters);
-
-        // Unreal units = cm. Our features = m. Convert here (*100.f).
-        const FVector SpawnLocationCm(Centre.X * 100.f, Centre.Y * 100.f, (HeightM * 100.f) * 0.5f); 
-        AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), SpawnLocationCm, FRotator::ZeroRotator);
-        // Spawn succeeds
-        if (!BuildingActor) continue;
-
-        // Set the mesh component for the building
-        UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BuildingActor);
-        if (!MeshComp)
-        {
-            continue;
-        }
-
-        // Set the actual mesh regarding the component
-        UStaticMesh* MeshToUse = BuildingMesh ? BuildingMesh : CubeMesh;
-        if (!MeshToUse)
-        {
-            continue;
-        }
-
-        MeshComp->SetStaticMesh(MeshToUse);
+	if (!CubeMesh)
+	{
+		UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Cube mesh not loaded"));
+		return;
+	}
 
 
+	// Building generation; simple cube approximations
+	for (const FBuildingFeature& B : Buildings)
+	{
+		// A valid building footprint must be a closed polygon (min 4 points); sanity check
+		if (B.Footprint.Num() < 4)
+			continue;
 
-        // Cube is 100cm in engine basic shapes by default, so scale relative to that.
-        const FVector Scale((WidthM * 100.f) / 100.f, (DepthM * 100.f) / 100.f, (HeightM * 100.f) / 100.f);
-        MeshComp->SetWorldScale3D(Scale);
+		const FVector2D Centre = GetAnchorCentre2D(B.Footprint);
 
-        MeshComp->RegisterComponent();
-        BuildingActor->SetRootComponent(MeshComp);
-        BuildingActor->AddInstanceComponent(MeshComp);
+		FVector2D Min, Max;
+		GetFootprintScale2D(B.Footprint, Min, Max);
 
-        // Metadata
-        UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(BuildingActor);
-        Meta->SourceId = B.SourceId;
-        Meta->Tags = B.Tags;
-        Meta->FeatureType = EFeatureType::Building;
-        Meta->RegisterComponent();
-        BuildingActor->AddInstanceComponent(Meta);
+		const float WidthM = FMath::Max(0.5f, Max.X - Min.X);
+		const float DepthM = FMath::Max(0.5f, Max.Y - Min.Y);
+		const float HeightM = FMath::Max(0.5f, B.HeightMeters);
 
-        // Appropriately name the actor
-        const FString BuildingLabel = GetFeatureDisplayName(
-            B.Tags,
-            TEXT("Building"),
-            B.SourceId
-        );
+		// Unreal units = cm. Our features = m. Convert here (*100.f).
+		const FVector SpawnLocationCm(Centre.X * 100.f, Centre.Y * 100.f, (HeightM * 100.f) * 0.5f);
+		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), SpawnLocationCm, FRotator::ZeroRotator);
+		// Spawn succeeds
+		if (!BuildingActor) continue;
 
-        BuildingActor->SetActorLabel(BuildingLabel);
+		// Set the mesh component for the building
+		UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BuildingActor);
+		if (!MeshComp)
+		{
+			continue;
+		}
 
+		// Set the actual mesh regarding the component
+		UStaticMesh* MeshToUse = BuildingMesh ? BuildingMesh : CubeMesh;
+		if (!MeshToUse)
+		{
+			continue;
+		}
 
-        SpawnedActors.Add(BuildingActor);
-    }
-
-    // Road generation; simple debug line
-    for (const FRoadFeature& R : Roads)
-    {
-        if (R.Centerline.Num() < 2)
-            continue;
-
-        // DrawDebugLine uses world space i.e. cm
-        for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
-        {
-            const FVector A(R.Centerline[i].X * 100.f, R.Centerline[i].Y * 100.f, 10.f);
-            const FVector B(R.Centerline[i + 1].X * 100.f, R.Centerline[i + 1].Y * 100.f, 10.f);
-
-            DrawDebugLine(GetWorld(), A, B, FColor::Green, /*bPersistentLines*/ true, /*LifeTime*/ 0.f, /*DepthPriority*/ 0, /*Thickness*/ 8.f);
-        }
-
-        // Spawns lightweight road actor solely for selection/metadata
-        const FVector2D First = R.Centerline[0];
-        const FVector LocationCm(First.X * 100.f, First.Y * 100.f, 0.f);
-
-        AActor* RoadActor = GetWorld()->SpawnActor<AActor>(
-            AActor::StaticClass(),
-            LocationCm,
-            FRotator::ZeroRotator
-        );
-        if (!RoadActor) continue;
-
-        // Minimal root component so the actor has a stable transform
-        USceneComponent* Root = NewObject<USceneComponent>(RoadActor);
-        RoadActor->SetRootComponent(Root);
-        Root->RegisterComponent();
-        RoadActor->AddInstanceComponent(Root);
-
-        // Metadata
-        UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
-        Meta->SourceId = R.SourceId;
-        Meta->Tags = R.Tags;
-        Meta->FeatureType = EFeatureType::Road;
-        Meta->RegisterComponent();
-        RoadActor->AddInstanceComponent(Meta);
-
-        // Appropriately name the actor
-        const FString RoadLabel = GetFeatureDisplayName(
-            R.Tags,
-            TEXT("Road"),
-            R.SourceId
-        );
-
-        RoadActor->SetActorLabel(RoadLabel);
+		MeshComp->SetStaticMesh(MeshToUse);
 
 
-        SpawnedActors.Add(RoadActor);
 
-    }
+		// Cube is 100cm in engine basic shapes by default, so scale relative to that.
+		const FVector Scale((WidthM * 100.f) / 100.f, (DepthM * 100.f) / 100.f, (HeightM * 100.f) / 100.f);
+		MeshComp->SetWorldScale3D(Scale);
+
+		MeshComp->RegisterComponent();
+		BuildingActor->SetRootComponent(MeshComp);
+		BuildingActor->AddInstanceComponent(MeshComp);
+
+		// Metadata
+		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(BuildingActor);
+		Meta->SourceId = B.SourceId;
+		Meta->Tags = B.Tags;
+		Meta->FeatureType = EFeatureType::Building;
+		Meta->RegisterComponent();
+		BuildingActor->AddInstanceComponent(Meta);
+
+		// Appropriately name the actor
+		const FString BuildingLabel = GetFeatureDisplayName(
+			B.Tags,
+			TEXT("Building"),
+			B.SourceId
+		);
+
+		BuildingActor->SetActorLabel(BuildingLabel);
+
+
+		SpawnedActors.Add(BuildingActor);
+	}
+
+	// Road generation; simple debug line
+	for (const FRoadFeature& R : Roads)
+	{
+		if (R.Centerline.Num() < 2)
+			continue;
+
+		// DrawDebugLine uses world space i.e. cm
+		for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
+		{
+			const FVector A(R.Centerline[i].X * 100.f, R.Centerline[i].Y * 100.f, 10.f);
+			const FVector B(R.Centerline[i + 1].X * 100.f, R.Centerline[i + 1].Y * 100.f, 10.f);
+
+			DrawDebugLine(GetWorld(), A, B, FColor::Green, /*bPersistentLines*/ true, /*LifeTime*/ 0.f, /*DepthPriority*/ 0, /*Thickness*/ 8.f);
+		}
+
+		// Spawns lightweight road actor solely for selection/metadata
+		const FVector2D First = R.Centerline[0];
+		const FVector LocationCm(First.X * 100.f, First.Y * 100.f, 0.f);
+
+		AActor* RoadActor = GetWorld()->SpawnActor<AActor>(
+			AActor::StaticClass(),
+			LocationCm,
+			FRotator::ZeroRotator
+		);
+		if (!RoadActor) continue;
+
+		// Minimal root component so the actor has a stable transform
+		USceneComponent* Root = NewObject<USceneComponent>(RoadActor);
+		RoadActor->SetRootComponent(Root);
+		Root->RegisterComponent();
+		RoadActor->AddInstanceComponent(Root);
+
+		// Metadata
+		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
+		Meta->SourceId = R.SourceId;
+		Meta->Tags = R.Tags;
+		Meta->FeatureType = EFeatureType::Road;
+		Meta->RegisterComponent();
+		RoadActor->AddInstanceComponent(Meta);
+
+		// Appropriately name the actor
+		const FString RoadLabel = GetFeatureDisplayName(
+			R.Tags,
+			TEXT("Road"),
+			R.SourceId
+		);
+
+		RoadActor->SetActorLabel(RoadLabel);
+
+
+		SpawnedActors.Add(RoadActor);
+
+	}
 
 }
 
 // Converts cm location data to a chunk vector
 static FIntPoint WorldToChunk(const FVector& WorldLocationCm, float ChunkSizeMeters)
 {
-    const float ChunkSizeCm = ChunkSizeMeters * 100.f;
+	const float ChunkSizeCm = ChunkSizeMeters * 100.f;
 
-    const int32 X = FMath::FloorToInt(WorldLocationCm.X / ChunkSizeCm);
-    const int32 Y = FMath::FloorToInt(WorldLocationCm.Y / ChunkSizeCm);
+	const int32 X = FMath::FloorToInt(WorldLocationCm.X / ChunkSizeCm);
+	const int32 Y = FMath::FloorToInt(WorldLocationCm.Y / ChunkSizeCm);
 
-    return FIntPoint(X, Y);
+	return FIntPoint(X, Y);
 }
+
+/*
+* Add actors to chunk(s) based on their bounds
+* Actors can be added to multiple chunks to avoid 'goofy' pop in
+* An actor should not de-load if you are 1cm passed the boundary with
+* the actor potentially still in view.
+*/
+void AddActorToChunks(AActor* Actor, const FVector2D& MinMeters, const FVector2D& MaxMeters)
+{
+	const int32 MinX = FMath::FloorToInt(MinMeters.X / ChunkSizeMeters);
+	const int32 MinY = FMath::FloorToInt(MinMeters.Y / ChunkSizeMeters);
+	const int32 MaxX = FMath::FloorToInt(MaxMeters.X / ChunkSizeMeters);
+	const int32 MaxY = FMath::FloorToInt(MaxMeters.Y / ChunkSizeMeters);
+
+	for (int32 X = MinX; X <= MaxX; ++X)
+	{
+		for (int32 Y = MinY; Y <= MaxY; ++Y)
+		{
+			ChunkToActors.FindOrAdd(FIntPoint(X, Y)).Add(Actor);
+		}
+	}
+}
+
 
