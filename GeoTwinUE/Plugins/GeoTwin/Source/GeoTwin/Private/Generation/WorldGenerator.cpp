@@ -191,6 +191,18 @@ void AWorldGenerator::Generate()
 		if (R.Centerline.Num() < 2)
 			continue;
 
+		// Get road bounds in meters based on centreline
+		FVector2D Min(FLT_MAX, FLT_MAX);
+		FVector2D Max(-FLT_MAX, -FLT_MAX);
+
+		for (const FVector2D& P : R.Centerline)
+		{
+			Min.X = FMath::Min(Min.X, P.X);
+			Min.Y = FMath::Min(Min.Y, P.Y);
+			Max.X = FMath::Max(Max.X, P.X);
+			Max.Y = FMath::Max(Max.Y, P.Y);
+		}
+
 		// DrawDebugLine uses world space i.e. cm
 		for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
 		{
