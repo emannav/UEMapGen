@@ -303,4 +303,32 @@ void AddActorToChunks(AActor* Actor, const FVector2D& MinMeters, const FVector2D
 	}
 }
 
+// Defines the 'Tick' i.e. what happens every frame
+void AWorldGenerator::Tick(float DeltaSeconds)
+{
+	// Ensures 'Tick' runs on all dependant classes
+	Super::Tick(DeltaSeconds);
+
+	// Get world/level related data
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	APlayerController* PC = World->GetFirstPlayerController();
+	if (!PC) return;
+
+	APawn* Pawn = PC->GetPawn();
+	if (!Pawn) return;
+
+	const FVector PlayerLocation = Pawn->GetActorLocation();
+	const FIntPoint PlayerChunk = WorldToChunk(PlayerLocation, ChunkSizeMeters);
+
+	if (PlayerChunk == CurrentPlayerChunk)
+		return; // still in same chunk
+
+	CurrentPlayerChunk = PlayerChunk;
+
+	UpdateLoadedChunks(PlayerChunk);
+}
+
+
 
