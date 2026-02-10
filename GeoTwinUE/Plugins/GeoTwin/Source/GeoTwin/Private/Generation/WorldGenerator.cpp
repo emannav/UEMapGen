@@ -14,13 +14,16 @@
 
 AWorldGenerator::AWorldGenerator()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryActorTick.bCanEverTick = true;
 
     static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(
         TEXT("/Engine/BasicShapes/Cube.Cube"));
 
     CubeMesh = CubeFinder.Object;
+
+    CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
 }
+
 
 
 static FVector2D GetAnchorCentre2D(const TArray<FVector2D>& Points)
