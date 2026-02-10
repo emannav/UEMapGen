@@ -330,5 +330,63 @@ void AWorldGenerator::Tick(float DeltaSeconds)
 	UpdateLoadedChunks(PlayerChunk);
 }
 
+// Actually load/unload chunks by hiding or showing their actors
+void AWorldGenerator::UpdateLoadedChunks(const FIntPoint& CenterChunk)
+{
+	TSet<FIntPoint> DesiredChunks;
+
+	// Outlines chunks to load based on difference from LoadRadius
+	for (int32 dx = -LoadRadius; dx <= LoadRadius; ++dx)
+	{
+		for (int32 dy = -LoadRadius; dy <= LoadRadius; ++dy)
+		{
+			DesiredChunks.Add(
+				FIntPoint(CenterChunk.X + dx, CenterChunk.Y + dy)
+			);
+		}
+	}
+
+	// Unload chunks no longer needed
+	// Iterates through chunks not in DesiredChunks
+	for (const FIntPoint& Chunk : LoadedChunks.Difference(DesiredChunks))
+	{
+		// Checks if Chunk has any actors
+		if (const TArray<TObjectPtr<AActor>>* Actors = ChunkToActors.Find(Chunk))
+		{
+			// Removes actor if it exists
+			for (AActor* A : *Actors)
+			{
+				if (IsValid(A))
+				{
+					A->SetActorHiddenInGame(true);
+					A->SetActorEnableCollision(false);
+				}
+			}
+		}
+	}
+
+	// Load new chunks
+	// Iterates through chunks in DesiredChunks that are not already loaded
+	for (const FIntPoint& Chunk : DesiredChunks.Difference(LoadedChunks))
+	{
+		// Checks if Chunk has any actors
+		if (const TArray<TObjectPtr<AActor>>* Actors = ChunkToActors.Find(Chunk))
+		{
+			// Removes actor if it exists
+			for (AActor* A : *Actors)
+			{
+				if (IsValid(A))
+				{
+					A->SetActorHiddenInGame(false);
+					A->SetActorEnableCollision(true);
+				}
+			}
+		}
+	}
+
+	LoadedChunks = DesiredChunks;
+}
+
+
 
 
