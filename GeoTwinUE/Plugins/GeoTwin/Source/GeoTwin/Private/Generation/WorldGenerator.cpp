@@ -104,6 +104,11 @@ void AWorldGenerator::Generate()
 
 	ClearGenerated(); // Remove previously generated to prevent memory exhaustion.
 
+	// Clear chunk state
+	ChunkToActors.Empty();
+	LoadedChunks.Empty();
+	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
+
 	// Temporary: pulls mock data to validate integration
 	TArray<FBuildingFeature> Buildings;
 	TArray<FRoadFeature> Roads;
@@ -183,6 +188,13 @@ void AWorldGenerator::Generate()
 
 
 		SpawnedActors.Add(BuildingActor);
+
+		// Chunk section
+		AddActorToChunks(BuildingActor, Min, Max);
+		// Starts hidden; Tick reveals relevant chunks
+		BuildingActor->SetActorHiddenInGame(true);
+		BuildingActor->SetActorEnableCollision(false);
+
 	}
 
 	// Road generation; simple debug line
@@ -249,6 +261,11 @@ void AWorldGenerator::Generate()
 
 		SpawnedActors.Add(RoadActor);
 
+		// Chunk section
+		AddActorToChunks(RoadActor, Min, Max);
+		// Starts hidden; Tick reveals relevant chunks
+		RoadActor->SetActorHiddenInGame(true);
+		RoadActor->SetActorEnableCollision(false);
 	}
 
 }
