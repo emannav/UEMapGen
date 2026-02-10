@@ -40,4 +40,21 @@ public:
     // BuildingMesh can be overridden instance specific in the editor.
     UPROPERTY(EditAnywhere, Category = "World Generation")
     TObjectPtr<UStaticMesh> BuildingMesh;
+
+    // Chunk properties
+    UPROPERTY(EditAnywhere, Category = "Chunking")
+    float ChunkSizeMeters = 100.f;
+
+    UPROPERTY(EditAnywhere, Category = "Chunking")
+    int32 LoadRadius = 1; // 1 = 3x3 chunks, 2 = 5x5, etc.
+
+    // Chunk logging
+    TMap<FIntPoint, TArray<TObjectPtr<AActor>>> ChunkToActors;
+    TSet<FIntPoint> LoadedChunks;
+
+    // Cached player chunk (used for comparisons i.e. to detect changes)
+    FIntPoint CurrentPlayerChunk;
+
+    // Self implemented Tick method - runs every frame
+    virtual void Tick(float DeltaSeconds) override;
 };
