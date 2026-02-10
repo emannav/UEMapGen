@@ -287,7 +287,7 @@ static FIntPoint WorldToChunk(const FVector& WorldLocationCm, float ChunkSizeMet
 * An actor should not de-load if you are 1cm passed the boundary with
 * the actor potentially still in view.
 */
-void AddActorToChunks(AActor* Actor, const FVector2D& MinMeters, const FVector2D& MaxMeters)
+void AWorldGenerator::AddActorToChunks(AActor* Actor, const FVector2D& MinMeters, const FVector2D& MaxMeters)
 {
 	const int32 MinX = FMath::FloorToInt(MinMeters.X / ChunkSizeMeters);
 	const int32 MinY = FMath::FloorToInt(MinMeters.Y / ChunkSizeMeters);

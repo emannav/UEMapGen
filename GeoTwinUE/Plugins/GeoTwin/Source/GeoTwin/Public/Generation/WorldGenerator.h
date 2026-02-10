@@ -57,4 +57,8 @@ public:
 
     // Self implemented Tick method - runs every frame
     virtual void Tick(float DeltaSeconds) override;
+
+    // Chunk helper methods
+    void AddActorToChunks(AActor* Actor, const FVector2D& MinMeters, const FVector2D& MaxMeters);
+    void UpdateLoadedChunks(const FIntPoint& CenterChunk);
 };
