@@ -12,6 +12,7 @@
 #include "Interaction/FeatureMetadataComponent.h"
 #include "Features/FeatureType.h"
 
+// The constructor for the class
 AWorldGenerator::AWorldGenerator()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -23,8 +24,6 @@ AWorldGenerator::AWorldGenerator()
 
     CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
 }
-
-
 
 static FVector2D GetAnchorCentre2D(const TArray<FVector2D>& Points)
 {
@@ -241,3 +240,15 @@ void AWorldGenerator::Generate()
     }
 
 }
+
+// Converts cm location data to a chunk vector
+static FIntPoint WorldToChunk(const FVector& WorldLocationCm, float ChunkSizeMeters)
+{
+    const float ChunkSizeCm = ChunkSizeMeters * 100.f;
+
+    const int32 X = FMath::FloorToInt(WorldLocationCm.X / ChunkSizeCm);
+    const int32 Y = FMath::FloorToInt(WorldLocationCm.Y / ChunkSizeCm);
+
+    return FIntPoint(X, Y);
+}
+
