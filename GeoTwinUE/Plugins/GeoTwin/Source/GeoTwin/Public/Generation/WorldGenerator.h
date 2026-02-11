@@ -90,4 +90,7 @@ public:
     UPROPERTY(EditAnywhere, Category = "World Generation")
     float RoadZOffsetCm = 5.f; // lift slightly to avoid z-fighting
 
+    // Flag for drawing debug lines (roads)
+    UPROPERTY(EditAnywhere, Category = "Debug")
+    bool bDrawRoadDebug = false;
 };

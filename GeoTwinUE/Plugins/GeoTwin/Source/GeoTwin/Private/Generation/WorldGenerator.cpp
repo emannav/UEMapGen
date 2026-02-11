@@ -225,13 +225,17 @@ void AWorldGenerator::Generate()
 		}
 
 		// DrawDebugLine uses world space i.e. cm
-		for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
+		if (bDrawRoadDebug)
 		{
-			const FVector A(R.Centerline[i].X * 100.f, R.Centerline[i].Y * 100.f, 10.f);
-			const FVector B(R.Centerline[i + 1].X * 100.f, R.Centerline[i + 1].Y * 100.f, 10.f);
+			for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
+			{
+				const FVector A(R.Centerline[i].X * 100.f, R.Centerline[i].Y * 100.f, 10.f);
+				const FVector B(R.Centerline[i + 1].X * 100.f, R.Centerline[i + 1].Y * 100.f, 10.f);
 
-			DrawDebugLine(GetWorld(), A, B, FColor::Green, /*bPersistentLines*/ true, /*LifeTime*/ 0.f, /*DepthPriority*/ 0, /*Thickness*/ 8.f);
+				DrawDebugLine(GetWorld(), A, B, FColor::Green, true, 0.f, 0, 8.f);
+			}
 		}
+
 
 		// Spawns lightweight road actor solely for selection/metadata
 		const FVector2D First = R.Centerline[0];
@@ -250,7 +254,7 @@ void AWorldGenerator::Generate()
 		Root->RegisterComponent();
 		RoadActor->AddInstanceComponent(Root);
 
-		// --- Runtime road rendering: spawn mesh segments along the centerline ---
+		// Rendering roadds; spawsn mesh segments along the centerline
 		UStaticMesh* MeshToUse = RoadMesh ? RoadMesh : CubeMesh;
 		if (MeshToUse)
 		{
@@ -280,7 +284,7 @@ void AWorldGenerator::Generate()
 				SegComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				SegComp->SetupAttachment(Root);
 
-				// Place in world space (clean & robust)
+				// Concrete place in terms of world space
 				SegComp->SetWorldLocationAndRotation(Mid, Rot);
 
 				const FVector SegScale(
