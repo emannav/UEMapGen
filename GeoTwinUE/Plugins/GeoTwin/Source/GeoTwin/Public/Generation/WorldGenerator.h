@@ -14,6 +14,15 @@
  *
  * For now, just a stable integration point.
  */
+USTRUCT()
+struct FChunkActorList
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    TArray<AActor*> Actors;
+};
+
 UCLASS()
 class GEOTWIN_API AWorldGenerator : public AActor
 {
@@ -49,10 +58,14 @@ public:
     int32 LoadRadius = 1; // 1 = 3x3 chunks, 2 = 5x5, etc.
 
     // Chunk logging
-    TMap<FIntPoint, TArray<TObjectPtr<AActor>>> ChunkToActors;
+    UPROPERTY(Transient)
+    TMap<FIntPoint, FChunkActorList> ChunkToActors;
+
+    UPROPERTY(Transient)
     TSet<FIntPoint> LoadedChunks;
 
     // Cached player chunk (used for comparisons i.e. to detect changes)
+    UPROPERTY(Transient)
     FIntPoint CurrentPlayerChunk;
 
     // Self implemented Tick method - runs every frame
@@ -61,4 +74,9 @@ public:
     // Chunk helper methods
     void AddActorToChunks(AActor* Actor, const FVector2D& MinMeters, const FVector2D& MaxMeters);
     void UpdateLoadedChunks(const FIntPoint& CenterChunk);
+
+    bool once = false;
+
+    // Rebuilds chunks during "Play" session
+    virtual void BeginPlay() override;
 };

@@ -7,6 +7,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
 
+// BeginPlay header
+#include "Kismet/GameplayStatics.h"
+
 // Self made headers
 #include "Features/MockFeatures.h"
 #include "Interaction/FeatureMetadataComponent.h"
@@ -298,7 +301,7 @@ void AWorldGenerator::AddActorToChunks(AActor* Actor, const FVector2D& MinMeters
 	{
 		for (int32 Y = MinY; Y <= MaxY; ++Y)
 		{
-			ChunkToActors.FindOrAdd(FIntPoint(X, Y)).Add(Actor);
+			ChunkToActors.FindOrAdd(FIntPoint(X, Y)).Actors.Add(Actor);
 		}
 	}
 }
@@ -306,18 +309,35 @@ void AWorldGenerator::AddActorToChunks(AActor* Actor, const FVector2D& MinMeters
 // Defines the 'Tick' i.e. what happens every frame
 void AWorldGenerator::Tick(float DeltaSeconds)
 {
+	if (!once)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Tick Running"));
+	}
+	once = true;
 	// Ensures 'Tick' runs on all dependant classes
 	Super::Tick(DeltaSeconds);
 
 	// Get world/level related data
 	UWorld* World = GetWorld();
-	if (!World) return;
+	if (!World)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No world"));
+		return;
+	}
 
 	APlayerController* PC = World->GetFirstPlayerController();
-	if (!PC) return;
+	if (!PC)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No PC"));
+		return;
+	}
 
 	APawn* Pawn = PC->GetPawn();
-	if (!Pawn) return;
+	if (!Pawn)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No pawn"));
+		return;
+	}
 
 	const FVector PlayerLocation = Pawn->GetActorLocation();
 	const FIntPoint PlayerChunk = WorldToChunk(PlayerLocation, ChunkSizeMeters);
@@ -327,6 +347,7 @@ void AWorldGenerator::Tick(float DeltaSeconds)
 
 	CurrentPlayerChunk = PlayerChunk;
 
+	UE_LOG(LogTemp, Warning, TEXT("ChunkToActors.Num=%d LoadedChunks.Num=%d"), ChunkToActors.Num(), LoadedChunks.Num());
 	UpdateLoadedChunks(PlayerChunk);
 }
 
@@ -351,10 +372,10 @@ void AWorldGenerator::UpdateLoadedChunks(const FIntPoint& CenterChunk)
 	for (const FIntPoint& Chunk : LoadedChunks.Difference(DesiredChunks))
 	{
 		// Checks if Chunk has any actors
-		if (const TArray<TObjectPtr<AActor>>* Actors = ChunkToActors.Find(Chunk))
+		if (const FChunkActorList* List = ChunkToActors.Find(Chunk))
 		{
 			// Removes actor if it exists
-			for (AActor* A : *Actors)
+			for (AActor* A : List->Actors)
 			{
 				if (IsValid(A))
 				{
@@ -370,10 +391,10 @@ void AWorldGenerator::UpdateLoadedChunks(const FIntPoint& CenterChunk)
 	for (const FIntPoint& Chunk : DesiredChunks.Difference(LoadedChunks))
 	{
 		// Checks if Chunk has any actors
-		if (const TArray<TObjectPtr<AActor>>* Actors = ChunkToActors.Find(Chunk))
+		if (const FChunkActorList* List = ChunkToActors.Find(Chunk))
 		{
 			// Removes actor if it exists
-			for (AActor* A : *Actors)
+			for (AActor* A : List->Actors)
 			{
 				if (IsValid(A))
 				{
@@ -386,6 +407,66 @@ void AWorldGenerator::UpdateLoadedChunks(const FIntPoint& CenterChunk)
 
 	LoadedChunks = DesiredChunks;
 }
+
+// Actually builds the chunks during the "Play" session
+void AWorldGenerator::BeginPlay()
+{
+	Super::BeginPlay();
+
+	ChunkToActors.Empty();
+	LoadedChunks.Empty();
+	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
+
+	TArray<AActor*> AllActors;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AActor::StaticClass(), AllActors);
+
+	int32 Indexed = 0;
+
+	for (AActor* A : AllActors)
+	{
+		if (!IsValid(A)) continue;
+
+		UFeatureMetadataComponent* Meta = A->FindComponentByClass<UFeatureMetadataComponent>();
+		if (!Meta) continue; // Only actors WE generated
+
+		// Get bounds in meters
+		FVector2D MinMeters, MaxMeters;
+
+		if (Meta->FeatureType == EFeatureType::Building)
+		{
+			// Buildings = bounds from actor location + scale (cube = 100cm thus half extents = 50 cm)
+			const FVector LocCm = A->GetActorLocation();
+			const FVector Scale = A->GetActorScale3D();
+
+			const FVector2D CenterM(LocCm.X / 100.f, LocCm.Y / 100.f);
+			const FVector2D HalfExtentsM(Scale.X * 0.5f, Scale.Y * 0.5f);
+
+			MinMeters = CenterM - HalfExtentsM;
+			MaxMeters = CenterM + HalfExtentsM;
+		}
+		else
+		{
+			// Roads = treat as point at actor location (will be expanded to true polyline bounds)
+			const FVector LocCm = A->GetActorLocation();
+			const FVector2D CenterM(LocCm.X / 100.f, LocCm.Y / 100.f);
+			MinMeters = CenterM;
+			MaxMeters = CenterM;
+		}
+
+		AddActorToChunks(A, MinMeters, MaxMeters);
+
+		// Starts hidden; tick reveals nearby chunks
+		A->SetActorHiddenInGame(true);
+		A->SetActorEnableCollision(false);
+
+		++Indexed;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("BeginPlay: Found %d feature actors, ChunkToActors=%d"),
+		Indexed, ChunkToActors.Num());
+}
+
+
 
 
 
