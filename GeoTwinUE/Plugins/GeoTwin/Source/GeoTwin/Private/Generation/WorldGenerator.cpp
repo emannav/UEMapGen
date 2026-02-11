@@ -27,6 +27,9 @@ AWorldGenerator::AWorldGenerator()
 	CubeMesh = CubeFinder.Object;
 
 	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
+
+	RoadMesh = CubeMesh; // simple default for roads
+
 }
 
 static FVector2D GetAnchorCentre2D(const TArray<FVector2D>& Points)
@@ -246,6 +249,52 @@ void AWorldGenerator::Generate()
 		RoadActor->SetRootComponent(Root);
 		Root->RegisterComponent();
 		RoadActor->AddInstanceComponent(Root);
+
+		// --- Runtime road rendering: spawn mesh segments along the centerline ---
+		UStaticMesh* MeshToUse = RoadMesh ? RoadMesh : CubeMesh;
+		if (MeshToUse)
+		{
+			const float WidthCm = FMath::Max(10.f, R.WidthMeters * 100.f);
+			const float ThicknessCm = FMath::Max(1.f, RoadThicknessMeters * 100.f);
+
+			for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
+			{
+				const FVector2D P0m = R.Centerline[i];
+				const FVector2D P1m = R.Centerline[i + 1];
+
+				const FVector P0cm(P0m.X * 100.f, P0m.Y * 100.f, RoadZOffsetCm);
+				const FVector P1cm(P1m.X * 100.f, P1m.Y * 100.f, RoadZOffsetCm);
+
+				const FVector Delta = (P1cm - P0cm);
+				const float LengthCm = Delta.Size2D();
+				if (LengthCm < KINDA_SMALL_NUMBER) continue;
+
+				const FVector Mid = (P0cm + P1cm) * 0.5f;
+				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X));
+				const FRotator Rot(0.f, Yaw, 0.f);
+
+				UStaticMeshComponent* SegComp = NewObject<UStaticMeshComponent>(RoadActor);
+				if (!SegComp) continue;
+
+				SegComp->SetStaticMesh(MeshToUse);
+				SegComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				SegComp->SetupAttachment(Root);
+
+				// Place in world space (clean & robust)
+				SegComp->SetWorldLocationAndRotation(Mid, Rot);
+
+				const FVector SegScale(
+					LengthCm / 100.f,
+					WidthCm / 100.f,
+					ThicknessCm / 100.f
+				);
+				SegComp->SetWorldScale3D(SegScale);
+
+				SegComp->RegisterComponent();
+				RoadActor->AddInstanceComponent(SegComp);
+			}
+		}
+
 
 		// Metadata
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);

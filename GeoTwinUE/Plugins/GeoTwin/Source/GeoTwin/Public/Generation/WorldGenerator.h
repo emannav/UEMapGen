@@ -79,4 +79,15 @@ public:
 
     // Rebuilds chunks during "Play" session
     virtual void BeginPlay() override;
+
+    // Road properties (physical generation)
+    UPROPERTY(EditAnywhere, Category = "World Generation")
+    TObjectPtr<UStaticMesh> RoadMesh; // default can be Cube
+
+    UPROPERTY(EditAnywhere, Category = "World Generation")
+    float RoadThicknessMeters = 0.2f; // how “tall” the road is
+
+    UPROPERTY(EditAnywhere, Category = "World Generation")
+    float RoadZOffsetCm = 5.f; // lift slightly to avoid z-fighting
+
 };
