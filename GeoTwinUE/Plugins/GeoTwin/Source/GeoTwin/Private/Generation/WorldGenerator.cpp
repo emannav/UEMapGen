@@ -9,6 +9,7 @@
 
 // BeginPlay header
 #include "Kismet/GameplayStatics.h"
+#include "EngineUtils.h" // for TActorIterator
 
 // Self made headers
 #include "Features/MockFeatures.h"
@@ -178,6 +179,8 @@ void AWorldGenerator::Generate()
 		Meta->Tags = B.Tags;
 		Meta->FeatureType = EFeatureType::Building;
 		Meta->RegisterComponent();
+		Meta->BoundsMinMeters = Min;
+		Meta->BoundsMaxMeters = Max;
 		BuildingActor->AddInstanceComponent(Meta);
 
 		// Appropriately name the actor
@@ -250,6 +253,8 @@ void AWorldGenerator::Generate()
 		Meta->Tags = R.Tags;
 		Meta->FeatureType = EFeatureType::Road;
 		Meta->RegisterComponent();
+		Meta->BoundsMinMeters = Min;
+		Meta->BoundsMaxMeters = Max;
 		RoadActor->AddInstanceComponent(Meta);
 
 		// Appropriately name the actor
@@ -417,54 +422,21 @@ void AWorldGenerator::BeginPlay()
 	LoadedChunks.Empty();
 	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
 
-	TArray<AActor*> AllActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AActor::StaticClass(), AllActors);
-
-	int32 Indexed = 0;
-
-	for (AActor* A : AllActors)
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
+		AActor* A = *It;
 		if (!IsValid(A)) continue;
 
 		UFeatureMetadataComponent* Meta = A->FindComponentByClass<UFeatureMetadataComponent>();
-		if (!Meta) continue; // Only actors WE generated
+		if (!Meta) continue; // only our generated actors
 
-		// Get bounds in meters
-		FVector2D MinMeters, MaxMeters;
+		AddActorToChunks(A, Meta->BoundsMinMeters, Meta->BoundsMaxMeters);
 
-		if (Meta->FeatureType == EFeatureType::Building)
-		{
-			// Buildings = bounds from actor location + scale (cube = 100cm thus half extents = 50 cm)
-			const FVector LocCm = A->GetActorLocation();
-			const FVector Scale = A->GetActorScale3D();
-
-			const FVector2D CenterM(LocCm.X / 100.f, LocCm.Y / 100.f);
-			const FVector2D HalfExtentsM(Scale.X * 0.5f, Scale.Y * 0.5f);
-
-			MinMeters = CenterM - HalfExtentsM;
-			MaxMeters = CenterM + HalfExtentsM;
-		}
-		else
-		{
-			// Roads = treat as point at actor location (will be expanded to true polyline bounds)
-			const FVector LocCm = A->GetActorLocation();
-			const FVector2D CenterM(LocCm.X / 100.f, LocCm.Y / 100.f);
-			MinMeters = CenterM;
-			MaxMeters = CenterM;
-		}
-
-		AddActorToChunks(A, MinMeters, MaxMeters);
-
-		// Starts hidden; tick reveals nearby chunks
 		A->SetActorHiddenInGame(true);
 		A->SetActorEnableCollision(false);
-
-		++Indexed;
 	}
-
-	UE_LOG(LogTemp, Warning, TEXT("BeginPlay: Found %d feature actors, ChunkToActors=%d"),
-		Indexed, ChunkToActors.Num());
 }
+
 
 
 

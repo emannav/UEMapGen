@@ -28,4 +28,11 @@ public:
     // Semantic feature type (building, road, etc.).
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Feature")
     EFeatureType FeatureType = EFeatureType::Building;
+
+    // Store feature bounds for re-use
+    UPROPERTY(VisibleAnywhere, Category = "GeoTwin")
+    FVector2D BoundsMinMeters;
+
+    UPROPERTY(VisibleAnywhere, Category = "GeoTwin")
+    FVector2D BoundsMaxMeters;
 };
