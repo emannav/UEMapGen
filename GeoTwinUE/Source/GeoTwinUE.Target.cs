@@ -11,5 +11,6 @@ public class GeoTwinUETarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.V6;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
 		ExtraModuleNames.Add("GeoTwinUE");
+		ExtraModuleNames.Add("TinyXML2")
 	}
 }
