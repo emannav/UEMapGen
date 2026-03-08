@@ -119,7 +119,7 @@ void AWorldGenerator::Generate()
 	// Temporary: pulls mock data to validate integration
 	TArray<FBuildingFeature> Buildings;
 	TArray<FRoadFeature> Roads;
-	FMockFeatures::BuildMockFeatureSet(Buildings, Roads);
+	FMockFeatures::BuildMockFeatureSet(Buildings, Roads, ChosenAmounts, SpawnRangeMeters);
 
 	if (!CubeMesh)
 	{
