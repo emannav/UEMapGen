@@ -116,8 +116,8 @@ TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings(int32 ChosenAmounts, 
         const float BaseX = FMath::FRandRange(-SpawnRangeMeters, SpawnRangeMeters);
         const float BaseY = FMath::FRandRange(-SpawnRangeMeters, SpawnRangeMeters);
 
-        const float Width = FMath::FRandRange(4.f, 12.f);
-        const float Depth = FMath::FRandRange(4.f, 12.f);
+        const float Width = FMath::FRandRange(3.f, 6.f);
+        const float Depth = FMath::FRandRange(3.f, 6.f);
         const float Height = FMath::FRandRange(8.f, 30.f);
 
         const int32 TypeIndex = FMath::RandRange(0, TagsType.Num() - 1);
@@ -134,7 +134,7 @@ TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings(int32 ChosenAmounts, 
         B.HeightMeters = Height;
         B.Tags = MakeTags({
             {TEXT("building"), TagsType[TypeIndex]},
-            {TEXT("name"), TagsName[NameIndex]}
+            {TEXT("name"), TagsName[NameIndex] + FString::FromInt(i)}
             });
 
         Buildings.Add(MoveTemp(B));
