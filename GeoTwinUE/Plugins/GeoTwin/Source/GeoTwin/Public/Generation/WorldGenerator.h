@@ -93,4 +93,13 @@ public:
     // Flag for drawing debug lines (roads)
     UPROPERTY(EditAnywhere, Category = "Debug")
     bool bDrawRoadDebug = false;
+
+    // Flag for amount of features to randomly generate; defaulted to 10
+    UPROPERTY(EditAnywhere, Category = "World Generation")
+    int32 ChosenAmounts = 10;
+
+    // Flag for spawn range of features; defaulted to 500.f
+    UPROPERTY(EditAnywhere, Category = "World Generation")
+    float SpawnRangeMeters = 500.f;
+
 };

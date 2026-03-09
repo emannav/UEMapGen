@@ -18,21 +18,23 @@ class GEOTWIN_API UFeatureMetadataComponent : public UActorComponent
 
 public:
     // Original source identifier (OSM way ID).
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Feature")
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feature")
     int64 SourceId = -1;
 
     // Raw OSM tags for the feature
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Feature")
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feature")
     TMap<FString, FString> Tags;
 
     // Semantic feature type (building, road, etc.).
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Feature")
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feature")
     EFeatureType FeatureType = EFeatureType::Building;
 
     // Store feature bounds for re-use
-    UPROPERTY(VisibleAnywhere, Category = "GeoTwin")
+    // Most likely won't need to be touched with regards to UI
+    // Made editable just in case
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GeoTwin")
     FVector2D BoundsMinMeters;
 
-    UPROPERTY(VisibleAnywhere, Category = "GeoTwin")
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GeoTwin")
     FVector2D BoundsMaxMeters;
 };

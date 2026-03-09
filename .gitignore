@@ -35,3 +35,10 @@
 .DS_Store
 Thumbs.db
 
+# Content cache files
+/GeoTwinUE/Content/__ExternalActors__/
+/GeoTwinUE/Content/__ExternalObjects__/
+/GeoTwinUE/Content/Collections/
+/GeoTwinUE/Content/Developers/
+
+/PersonalDocumentation/
