@@ -131,6 +131,7 @@ void AWorldGenerator::Generate()
 	// Building generation; simple cube approximations
 	for (const FBuildingFeature& B : Buildings)
 	{
+
 		// A valid building footprint must be a closed polygon (min 4 points); sanity check
 		if (B.Footprint.Num() < 4)
 			continue;
@@ -146,7 +147,20 @@ void AWorldGenerator::Generate()
 
 		// Unreal units = cm. Our features = m. Convert here (*100.f).
 		const FVector SpawnLocationCm(Centre.X * 100.f, Centre.Y * 100.f, (HeightM * 100.f) * 0.5f);
-		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), SpawnLocationCm, FRotator::ZeroRotator);
+
+		const FString* NameTag = B.Tags.Find(TEXT("name"));
+		FString Name = NameTag ? *NameTag : TEXT("Unknown");
+
+		UE_LOG(LogTemp, Warning,
+			TEXT("Generated %s at meters(%.2f, %.2f) -> UE(%s)"),
+			*Name,
+			Centre.X,
+			Centre.Y,
+			*SpawnLocationCm.ToString()
+		);
+
+
+		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
 		// Spawn succeeds
 		if (!BuildingActor) continue;
 
@@ -164,17 +178,18 @@ void AWorldGenerator::Generate()
 			continue;
 		}
 
+		// Set the mesh components
 		MeshComp->SetStaticMesh(MeshToUse);
 
+		BuildingActor->SetRootComponent(MeshComp);
+		MeshComp->RegisterComponent();
+		BuildingActor->AddInstanceComponent(MeshComp);
 
+		BuildingActor->SetActorLocation(SpawnLocationCm);
 
 		// Cube is 100cm in engine basic shapes by default, so scale relative to that.
 		const FVector Scale((WidthM * 100.f) / 100.f, (DepthM * 100.f) / 100.f, (HeightM * 100.f) / 100.f);
 		MeshComp->SetWorldScale3D(Scale);
-
-		MeshComp->RegisterComponent();
-		BuildingActor->SetRootComponent(MeshComp);
-		BuildingActor->AddInstanceComponent(MeshComp);
 
 		// Metadata
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(BuildingActor);
@@ -243,7 +258,7 @@ void AWorldGenerator::Generate()
 
 		AActor* RoadActor = GetWorld()->SpawnActor<AActor>(
 			AActor::StaticClass(),
-			LocationCm,
+			FVector::ZeroVector,
 			FRotator::ZeroRotator
 		);
 		if (!RoadActor) continue;
@@ -299,6 +314,7 @@ void AWorldGenerator::Generate()
 			}
 		}
 
+		RoadActor->SetActorLocation(LocationCm);
 
 		// Metadata
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
