@@ -5,8 +5,7 @@
 #include <vector>
 
 using namespace std;
-
-USTRUCT()
+using namespace tinyxml2;
 
 struct Coordinates {
 	long ID;
