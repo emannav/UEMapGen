@@ -6,6 +6,7 @@
 
 using namespace std;
 
+USTRUCT()
 
 struct Coordinates {
 	long ID;
@@ -48,4 +49,14 @@ struct Building : Component {
 	Building(long long id, const char* type) : Component(id) {
 		Type = type;
 	}
+};
+
+class GEOTWIN_API AOSMParser : public AActor
+{
+
+public:
+	AOSMParser();
+
+	UFUNCTION(CallInEditor, Category = "World Generation")
+	XMLElement* loadable(string fileName, XMLDocument& doc);
 };
