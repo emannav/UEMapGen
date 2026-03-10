@@ -10,6 +10,10 @@
 using namespace std;
 using namespace tinyxml2;
 
+map<long long, Coordinates> nodes;
+vector<Building> buildings;
+vector<Road> roads;
+
 AOSMParser::AOSMParser()
 {
 
@@ -144,10 +148,7 @@ void AOSMParser :: parse(string fileName, XMLDocument& doc) {
 
 	XMLElement* firstElement = loadable(fileName, doc);
 	if (firstElement != nullptr) {
-		map<long long, Coordinates> nodes;
 		readNodes(firstElement, nodes);
-		vector<Building> buildings;
-		vector<Road> roads;
 		readRoadsAndBuildings(firstElement, nodes, roads, buildings);
 	}
 }
