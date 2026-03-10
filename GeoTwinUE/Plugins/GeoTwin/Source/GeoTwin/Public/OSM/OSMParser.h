@@ -58,5 +58,5 @@ public:
 	AOSMParser();
 
 	UFUNCTION(CallInEditor, Category = "World Generation")
-	XMLElement* loadable(string fileName, XMLDocument& doc);
+	void parse(string fileName, XMLDocument& doc);
 };

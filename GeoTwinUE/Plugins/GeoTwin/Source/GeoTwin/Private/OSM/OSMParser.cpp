@@ -140,7 +140,7 @@ pair<int, int> readRoadsAndBuildings(XMLElement* doc, map<long long, Coordinates
 
 }
 
-void parse(string fileName, XMLDocument& doc) {
+void AOSMParser :: parse(string fileName, XMLDocument& doc) {
 
 	XMLElement* firstElement = loadable(fileName, doc);
 	if (firstElement != nullptr) {
