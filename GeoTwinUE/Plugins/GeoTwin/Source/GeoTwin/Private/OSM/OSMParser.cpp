@@ -10,9 +10,14 @@
 using namespace std;
 using namespace tinyxml2;
 
+AOSMParser::AOSMParser()
+{
+
+}
+
 //& after type denotes being passed by value instead of reference, necessary for reading files.
 //* after type denotes a pointer value
-static XMLElement* loadable(string fileName, XMLDocument& doc) {
+ XMLElement* loadable(string fileName, XMLDocument& doc) {
 	//check doc can be opened
 	//the tinyxml2 LoadFile function returns an int error code, 0 for no error
 	if (!(doc.LoadFile(fileName.c_str()) == 0)) {
@@ -133,6 +138,18 @@ pair<int, int> readRoadsAndBuildings(XMLElement* doc, map<long long, Coordinates
 
 	return { numRoads, numBuildings };
 
+}
+
+void AOSMParser :: parse(string fileName, XMLDocument& doc) {
+
+	XMLElement* firstElement = loadable(fileName, doc);
+	if (firstElement != nullptr) {
+		map<long long, Coordinates> nodes;
+		readNodes(firstElement, nodes);
+		vector<Building> buildings;
+		vector<Road> roads;
+		readRoadsAndBuildings(firstElement, nodes, roads, buildings);
+	}
 }
 
 
