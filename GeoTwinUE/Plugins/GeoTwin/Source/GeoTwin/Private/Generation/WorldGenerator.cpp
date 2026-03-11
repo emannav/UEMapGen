@@ -345,6 +345,7 @@ void AWorldGenerator::Generate()
 		RoadActor->SetActorHiddenInGame(true);
 		RoadActor->SetActorEnableCollision(false);
 	}
+	BuildAvailableFilters();
 }
 
 // Converts cm location data to a chunk vector
@@ -430,26 +431,24 @@ void AWorldGenerator::UpdateLoadedChunks(const FIntPoint& CenterChunk)
 {
 	TSet<FIntPoint> DesiredChunks;
 
-	// Outlines chunks to load based on difference from LoadRadius
+	// Determine which chunks load based on LoadRadius around center chunk
 	for (int32 dx = -LoadRadius; dx <= LoadRadius; ++dx)
 	{
 		for (int32 dy = -LoadRadius; dy <= LoadRadius; ++dy)
 		{
-			DesiredChunks.Add(
-				FIntPoint(CenterChunk.X + dx, CenterChunk.Y + dy)
-			);
+			DesiredChunks.Add(FIntPoint(CenterChunk.X + dx, CenterChunk.Y + dy));
 		}
 	}
 
-	// Unload chunks no longer needed
-	// Iterates through chunks not in DesiredChunks
-	for (const FIntPoint& Chunk : LoadedChunks.Difference(DesiredChunks))
+	// Initially; hide actors in chunks no longer needed
+	for (const FIntPoint& Chunk : LoadedChunks)
 	{
-		// Checks if Chunk has any actors
-		if (const FChunkActorList* List = ChunkToActors.Find(Chunk))
+		if (DesiredChunks.Contains(Chunk))
+			continue;
+
+		if (const FChunkActorList* ActorList = ChunkToActors.Find(Chunk))
 		{
-			// Removes actor if it exists
-			for (AActor* A : List->Actors)
+			for (AActor* A : ActorList->Actors)
 			{
 				if (IsValid(A))
 				{
@@ -460,27 +459,27 @@ void AWorldGenerator::UpdateLoadedChunks(const FIntPoint& CenterChunk)
 		}
 	}
 
-	// Load new chunks
-	// Iterates through chunks in DesiredChunks that are not already loaded
-	for (const FIntPoint& Chunk : DesiredChunks.Difference(LoadedChunks))
+	// Then; for all desired chunks, do filter visibility
+	for (const FIntPoint& Chunk : DesiredChunks)
 	{
-		// Checks if Chunk has any actors
-		if (const FChunkActorList* List = ChunkToActors.Find(Chunk))
+		if (const FChunkActorList* ActorList = ChunkToActors.Find(Chunk))
 		{
-			// Removes actor if it exists
-			for (AActor* A : List->Actors)
+			for (AActor* A : ActorList->Actors)
 			{
 				if (IsValid(A))
 				{
-					A->SetActorHiddenInGame(false);
-					A->SetActorEnableCollision(true);
+					const bool bMatchesFilter = ActorMatchesActiveFilter(A);
+					A->SetActorHiddenInGame(!bMatchesFilter);
+					A->SetActorEnableCollision(bMatchesFilter);
 				}
 			}
 		}
 	}
 
-	LoadedChunks = DesiredChunks;
+	LoadedChunks = MoveTemp(DesiredChunks);
 }
+
+
 
 // Actually builds the chunks during the "Play" session
 void AWorldGenerator::BeginPlay()
@@ -505,6 +504,98 @@ void AWorldGenerator::BeginPlay()
 		A->SetActorEnableCollision(false);
 	}
 }
+
+// Gets filters from genned features
+void AWorldGenerator::BuildAvailableFilters()
+{
+	AvailableFilters.Empty();
+
+	for (AActor* A : SpawnedActors)
+	{
+		if (!IsValid(A)) continue;
+
+		UFeatureMetadataComponent* Meta = A->FindComponentByClass<UFeatureMetadataComponent>();
+		if (!Meta) continue;
+
+		for (const TPair<FString, FString>& Pair : Meta->Tags)
+		{
+			FTagValueList& Entry = AvailableFilters.FindOrAdd(Pair.Key);
+
+			if (!Entry.Values.Contains(Pair.Value))
+			{
+				Entry.Values.Add(Pair.Value);
+			}
+
+		}
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Built %d available filter keys"), AvailableFilters.Num());
+}
+
+// Helper method to test if actor matches filter
+bool AWorldGenerator::ActorMatchesActiveFilter(AActor* Actor) const
+{
+	if (!IsValid(Actor))
+		return false;
+
+	if (ActiveFilterKey.IsEmpty())
+		return true;
+
+	const UFeatureMetadataComponent* Meta = Actor->FindComponentByClass<UFeatureMetadataComponent>();
+	if (!Meta)
+		return false;
+
+	const FString* FoundValue = Meta->Tags.Find(ActiveFilterKey);
+	if (!FoundValue)
+		return false;
+
+	if (ActiveFilterValue.IsEmpty())
+		return true; // key exists, value not specified
+
+	return (*FoundValue == ActiveFilterValue);
+}
+
+
+// The filter button
+void AWorldGenerator::ApplyFilter()
+{
+	for (AActor* A : SpawnedActors)
+	{
+		if (!IsValid(A)) continue;
+
+		const bool bMatches = ActorMatchesActiveFilter(A);
+
+		// Filter only controls visibility
+		// DOES NOT FORCE VISIBILITY OVER CHUNK LOADING
+		if (!bMatches)
+		{
+			A->SetActorHiddenInGame(true);
+			A->SetActorEnableCollision(false);
+		}
+	}
+
+	// Run the chunk visibility logic again so matching actors in loaded chunks reappear
+	UpdateLoadedChunks(CurrentPlayerChunk);
+
+	UE_LOG(LogTemp, Warning, TEXT("Applied filter: %s = %s"),
+		*ActiveFilterKey,
+		*ActiveFilterValue);
+}
+
+// Clear the filter
+void AWorldGenerator::ClearFilter()
+{
+	ActiveFilterKey.Empty();
+	ActiveFilterValue.Empty();
+
+	// Let chunk system decide visibility again
+	UpdateLoadedChunks(CurrentPlayerChunk);
+
+	UE_LOG(LogTemp, Warning, TEXT("Cleared active filter"));
+}
+
+
+
 
 
 
