@@ -28,6 +28,17 @@ struct FChunkActorList
     TArray<AActor*> Actors;
 };
 
+// Workaround for nested containers in UPROPERTY
+USTRUCT(BlueprintType)
+struct FTagValueList
+{
+    GENERATED_BODY()
+
+    UPROPERTY(VisibleAnywhere)
+    TArray<FString> Values;
+};
+
+
 UCLASS()
 class GEOTWIN_API AWorldGenerator : public AActor
 {
@@ -106,5 +117,30 @@ public:
     // Flag for spawn range of features; defaulted to 500.f
     UPROPERTY(EditAnywhere, Category = "World Generation")
     float SpawnRangeMeters = 500.f;
+    
+    // Filtering
+
+    // All discovered tags present in currently genned features.
+    UPROPERTY(VisibleAnywhere, Category = "Filtering")
+    TMap<FString, FTagValueList> AvailableFilters;
+
+    // Active filter (empty key/value = no filter)
+    UPROPERTY(EditAnywhere, Category = "Filtering")
+    FString ActiveFilterKey;
+
+    UPROPERTY(EditAnywhere, Category = "Filtering")
+    FString ActiveFilterValue;
+
+    UFUNCTION(CallInEditor, Category = "Filtering")
+    void BuildAvailableFilters();
+
+    UFUNCTION(CallInEditor, Category = "Filtering")
+    void ApplyFilter();
+
+    UFUNCTION(CallInEditor, Category = "Filtering")
+    void ClearFilter();
+
+    bool ActorMatchesActiveFilter(AActor* Actor) const;
+
 
 };
