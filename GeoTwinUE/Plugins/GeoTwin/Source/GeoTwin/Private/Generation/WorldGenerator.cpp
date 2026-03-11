@@ -594,6 +594,50 @@ void AWorldGenerator::ClearFilter()
 	UE_LOG(LogTemp, Warning, TEXT("Cleared active filter"));
 }
 
+// Helper to test queue matches
+bool AWorldGenerator::ActorMatchesQueue(AActor* Actor) const
+{
+	if (!IsValid(Actor))
+		return false;
+
+	if (QueueTagKey.IsEmpty())
+		return false;
+
+	const UFeatureMetadataComponent* Meta = Actor->FindComponentByClass<UFeatureMetadataComponent>();
+	if (!Meta)
+		return false;
+
+	const FString* FoundValue = Meta->Tags.Find(QueueTagKey);
+	if (!FoundValue)
+		return false;
+
+	if (QueueTagValue.IsEmpty())
+		return true; // key exists but no value given
+
+	return (*FoundValue == QueueTagValue);
+}
+
+// Uses custom depth to do highlight effect: does not replace materials
+void AWorldGenerator::SetActorHighlighted(AActor* Actor, bool bHighlighted)
+{
+	if (!IsValid(Actor))
+		return;
+
+	TArray<UActorComponent*> MeshComponents =
+		Actor->GetComponentsByClass(UMeshComponent::StaticClass());
+
+	for (UActorComponent* Comp : MeshComponents)
+	{
+		UMeshComponent* MeshComp = Cast<UMeshComponent>(Comp);
+		if (!MeshComp)
+			continue;
+
+		MeshComp->SetRenderCustomDepth(bHighlighted);
+	}
+}
+
+
+
 
 
 
