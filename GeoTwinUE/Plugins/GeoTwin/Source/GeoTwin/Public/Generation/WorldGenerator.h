@@ -142,5 +142,24 @@ public:
 
     bool ActorMatchesActiveFilter(AActor* Actor) const;
 
+    // Queueing
 
+    UPROPERTY(EditAnywhere, Category = "Queue")
+    FString QueueTagKey;
+
+    UPROPERTY(EditAnywhere, Category = "Queue")
+    FString QueueTagValue;
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<AActor>> QueuedActors;
+
+    UFUNCTION(CallInEditor, Category = "Queue")
+    void ApplyQueueHighlight();
+
+    UFUNCTION(CallInEditor, Category = "Queue")
+    void ClearQueueHighlight();
+
+    bool ActorMatchesQueue(AActor* Actor) const;
+
+    void SetActorHighlighted(AActor* Actor, bool bHighlighted);
 };
