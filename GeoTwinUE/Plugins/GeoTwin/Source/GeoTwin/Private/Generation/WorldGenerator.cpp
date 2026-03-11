@@ -659,6 +659,23 @@ void AWorldGenerator::ApplyQueueHighlight()
 		QueuedActors.Num());
 }
 
+// Clears the highlight effect
+void AWorldGenerator::ClearQueueHighlight()
+{
+	for (AActor* A : QueuedActors)
+	{
+		if (IsValid(A))
+		{
+			SetActorHighlighted(A, false);
+		}
+	}
+
+	QueuedActors.Empty();
+
+	UE_LOG(LogTemp, Warning, TEXT("Cleared queue highlight"));
+}
+
+
 
 
 
