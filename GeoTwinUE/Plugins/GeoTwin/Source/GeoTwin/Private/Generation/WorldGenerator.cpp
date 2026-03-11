@@ -636,6 +636,30 @@ void AWorldGenerator::SetActorHighlighted(AActor* Actor, bool bHighlighted)
 	}
 }
 
+// Applying the highlight itself
+void AWorldGenerator::ApplyQueueHighlight()
+{
+	ClearQueueHighlight();
+
+	for (AActor* A : SpawnedActors)
+	{
+		if (!IsValid(A))
+			continue;
+
+		if (!ActorMatchesQueue(A))
+			continue;
+
+		QueuedActors.Add(A);
+		SetActorHighlighted(A, true);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Applied queue highlight: %s = %s (%d actors)"),
+		*QueueTagKey,
+		*QueueTagValue,
+		QueuedActors.Num());
+}
+
+
 
 
 
