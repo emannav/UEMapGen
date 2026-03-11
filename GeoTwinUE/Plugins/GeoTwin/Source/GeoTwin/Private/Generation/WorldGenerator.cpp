@@ -221,7 +221,7 @@ void AWorldGenerator::Generate()
 
 	}
 
-	// Road generation; simple debug line
+	// Road generation; spline-based
 	for (const FRoadFeature& R : Roads)
 	{
 		if (R.Centerline.Num() < 2)
@@ -239,7 +239,7 @@ void AWorldGenerator::Generate()
 			Max.Y = FMath::Max(Max.Y, P.Y);
 		}
 
-		// DrawDebugLine uses world space i.e. cm
+		// Optional debug line
 		if (bDrawRoadDebug)
 		{
 			for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
@@ -251,11 +251,7 @@ void AWorldGenerator::Generate()
 			}
 		}
 
-
-		// Spawns lightweight road actor solely for selection/metadata
-		const FVector2D First = R.Centerline[0];
-		const FVector LocationCm(First.X * 100.f, First.Y * 100.f, 0.f);
-
+		// Spawn road actor at origin; root and spline define the transforms
 		AActor* RoadActor = GetWorld()->SpawnActor<AActor>(
 			AActor::StaticClass(),
 			FVector::ZeroVector,
@@ -269,52 +265,57 @@ void AWorldGenerator::Generate()
 		Root->RegisterComponent();
 		RoadActor->AddInstanceComponent(Root);
 
-		// Rendering roadds; spawsn mesh segments along the centerline
+		// Place the actor at world origin for simplicity; spline points will be local to actor
+		RoadActor->SetActorLocation(FVector::ZeroVector);
+
+		// Create spline component
+		USplineComponent* SplineComp = NewObject<USplineComponent>(RoadActor);
+		if (!SplineComp) continue;
+
+		SplineComp->SetupAttachment(Root);
+		SplineComp->RegisterComponent();
+		RoadActor->AddInstanceComponent(SplineComp);
+
+		// Add spline points from centerline (stored in meters, converted to cm)
+		for (const FVector2D& P : R.Centerline)
+		{
+			const FVector LocalPoint(P.X * 100.f, P.Y * 100.f, RoadZOffsetCm);
+			SplineComp->AddSplinePoint(LocalPoint, ESplineCoordinateSpace::Local, false);
+		}
+		SplineComp->UpdateSpline();
+
+		// Create spline mesh segments between spline points
 		UStaticMesh* MeshToUse = RoadMesh ? RoadMesh : CubeMesh;
 		if (MeshToUse)
 		{
 			const float WidthCm = FMath::Max(10.f, R.WidthMeters * 100.f);
 			const float ThicknessCm = FMath::Max(1.f, RoadThicknessMeters * 100.f);
 
-			for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
+			// -1 as splines work in pairs
+			for (int32 i = 0; i < SplineComp->GetNumberOfSplinePoints() - 1; ++i)
 			{
-				const FVector2D P0m = R.Centerline[i];
-				const FVector2D P1m = R.Centerline[i + 1];
+				USplineMeshComponent* SplineMesh = NewObject<USplineMeshComponent>(RoadActor);
+				if (!SplineMesh) continue;
 
-				const FVector P0cm(P0m.X * 100.f, P0m.Y * 100.f, RoadZOffsetCm);
-				const FVector P1cm(P1m.X * 100.f, P1m.Y * 100.f, RoadZOffsetCm);
+				SplineMesh->SetStaticMesh(MeshToUse);
+				SplineMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				SplineMesh->SetupAttachment(SplineComp);
 
-				const FVector Delta = (P1cm - P0cm);
-				const float LengthCm = Delta.Size2D();
-				if (LengthCm < KINDA_SMALL_NUMBER) continue;
+				FVector StartPos, StartTangent, EndPos, EndTangent;
+				SplineComp->GetLocationAndTangentAtSplinePoint(i, StartPos, StartTangent, ESplineCoordinateSpace::Local);
+				SplineComp->GetLocationAndTangentAtSplinePoint(i + 1, EndPos, EndTangent, ESplineCoordinateSpace::Local);
 
-				const FVector Mid = (P0cm + P1cm) * 0.5f;
-				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X));
-				const FRotator Rot(0.f, Yaw, 0.f);
+				SplineMesh->SetStartAndEnd(StartPos, StartTangent, EndPos, EndTangent);
 
-				UStaticMeshComponent* SegComp = NewObject<UStaticMeshComponent>(RoadActor);
-				if (!SegComp) continue;
+				// Cube mesh defaults to 100cm in X/Y/Z, so:
+				// X follows the spline, Y is width, Z is thickness
+				SplineMesh->SetStartScale(FVector2D(WidthCm / 100.f, ThicknessCm / 100.f));
+				SplineMesh->SetEndScale(FVector2D(WidthCm / 100.f, ThicknessCm / 100.f));
 
-				SegComp->SetStaticMesh(MeshToUse);
-				SegComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				SegComp->SetupAttachment(Root);
-
-				// Concrete place in terms of world space
-				SegComp->SetWorldLocationAndRotation(Mid, Rot);
-
-				const FVector SegScale(
-					LengthCm / 100.f,
-					WidthCm / 100.f,
-					ThicknessCm / 100.f
-				);
-				SegComp->SetWorldScale3D(SegScale);
-
-				SegComp->RegisterComponent();
-				RoadActor->AddInstanceComponent(SegComp);
+				SplineMesh->RegisterComponent();
+				RoadActor->AddInstanceComponent(SplineMesh);
 			}
 		}
-
-		RoadActor->SetActorLocation(LocationCm);
 
 		// Metadata
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
@@ -335,16 +336,15 @@ void AWorldGenerator::Generate()
 
 		RoadActor->SetActorLabel(RoadLabel);
 
-
 		SpawnedActors.Add(RoadActor);
 
 		// Chunk section
 		AddActorToChunks(RoadActor, Min, Max);
+
 		// Starts hidden; Tick reveals relevant chunks
 		RoadActor->SetActorHiddenInGame(true);
 		RoadActor->SetActorEnableCollision(false);
 	}
-
 }
 
 // Converts cm location data to a chunk vector

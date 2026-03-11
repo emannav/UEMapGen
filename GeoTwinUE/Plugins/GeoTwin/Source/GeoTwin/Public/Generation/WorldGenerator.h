@@ -2,7 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+// Needed for road splines
+#include "Components/SplineComponent.h"
+#include "Components/SplineMeshComponent.h"
+
 #include "WorldGenerator.generated.h"
+
 
 /**
  * Entry point for world generation
