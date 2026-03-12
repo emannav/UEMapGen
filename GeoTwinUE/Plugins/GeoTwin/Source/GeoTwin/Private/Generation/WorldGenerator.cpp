@@ -90,6 +90,9 @@ static FString GetFeatureDisplayName(
 // Simple method to clear all generated actors.
 void AWorldGenerator::ClearGenerated()
 {
+	// Ensures original materials are cleared after highlight material swap
+	OriginalMaterials.Empty();
+
 	for (AActor* A : SpawnedActors)
 	{
 		if (IsValid(A))
@@ -617,24 +620,61 @@ bool AWorldGenerator::ActorMatchesQueue(AActor* Actor) const
 	return (*FoundValue == QueueTagValue);
 }
 
-// Uses custom depth to do highlight effect: does not replace materials
+// Replaces materials with a colourful version to give highlight effect
 void AWorldGenerator::SetActorHighlighted(AActor* Actor, bool bHighlighted)
 {
 	if (!IsValid(Actor))
 		return;
 
-	TArray<UActorComponent*> MeshComponents =
-		Actor->GetComponentsByClass(UMeshComponent::StaticClass());
+	TArray<UMeshComponent*> MeshComponents;
+	Actor->GetComponents<UMeshComponent>(MeshComponents);
 
-	for (UActorComponent* Comp : MeshComponents)
+	for (UMeshComponent* MeshComp : MeshComponents)
 	{
-		UMeshComponent* MeshComp = Cast<UMeshComponent>(Comp);
 		if (!MeshComp)
 			continue;
 
-		MeshComp->SetRenderCustomDepth(bHighlighted);
+		if (bHighlighted)
+		{
+			// Cache original materials once
+			if (!OriginalMaterials.Contains(MeshComp))
+			{
+				TArray<TObjectPtr<UMaterialInterface>> Cached;
+				const int32 NumMats = MeshComp->GetNumMaterials();
+
+				for (int32 i = 0; i < NumMats; ++i)
+				{
+					Cached.Add(MeshComp->GetMaterial(i));
+				}
+
+				OriginalMaterials.Add(MeshComp, Cached);
+			}
+
+			// Apply highlight material to all slots
+			if (HighlightMaterial)
+			{
+				const int32 NumMats = MeshComp->GetNumMaterials();
+				for (int32 i = 0; i < NumMats; ++i)
+				{
+					MeshComp->SetMaterial(i, HighlightMaterial);
+				}
+			}
+		}
+		else
+		{
+			// Restore original materials
+			if (TArray<TObjectPtr<UMaterialInterface>>* Cached = OriginalMaterials.Find(MeshComp))
+			{
+				for (int32 i = 0; i < Cached->Num(); ++i)
+				{
+					MeshComp->SetMaterial(i, (*Cached)[i]);
+				}
+			}
+		}
 	}
 }
+
+
 
 // Applying the highlight itself
 void AWorldGenerator::ApplyQueueHighlight()
