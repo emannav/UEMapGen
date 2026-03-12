@@ -5,6 +5,8 @@
 // Needed for road splines
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
+// Needed for highlight material effect
+#include "Materials/MaterialInterface.h"
 
 #include "WorldGenerator.generated.h"
 
@@ -162,4 +164,10 @@ public:
     bool ActorMatchesQueue(AActor* Actor) const;
 
     void SetActorHighlighted(AActor* Actor, bool bHighlighted);
+
+    UPROPERTY(EditAnywhere, Category = "Queue")
+    TObjectPtr<UMaterialInterface> HighlightMaterial; // Changed approach to swap materials instead of post process highlight
+
+    // Cache original materials to restore them later
+    TMap<TObjectPtr<UMeshComponent>, TArray<TObjectPtr<UMaterialInterface>>> OriginalMaterials;
 };
