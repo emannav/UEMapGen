@@ -13,10 +13,10 @@
 struct FMockFeatures
 {
     /** Fills OutBuildings/OutRoads with mock features*/
-    static void BuildMockFeatureSet(TArray<FBuildingFeature>& OutBuildings, TArray<FRoadFeature>& OutRoads);
+    static void BuildMockFeatureSet(TArray<FBuildingFeature>& OutBuildings, TArray<FRoadFeature>& OutRoads, int32 ChosenAmounts, float SpawnRangeMeters);
 
     /** Returns only buildings. For convinience. */
-    static TArray<FBuildingFeature> BuildMockBuildings();
+    static TArray<FBuildingFeature> BuildMockBuildings(int32 ChosenAmounts, float SpawnRangeMeters);
 
     /** Returns only roads. For convinience. */
     static TArray<FRoadFeature> BuildMockRoads();
