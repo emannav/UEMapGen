@@ -17,6 +17,9 @@ class GEOTWIN_API UFeatureMetadataComponent : public UActorComponent
     GENERATED_BODY()
 
 public:
+    //UFUNCTION(BlueprintCallable)
+    //void triggerGenerate();
+
     // Original source identifier (OSM way ID).
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feature")
     int64 SourceId = -1;
