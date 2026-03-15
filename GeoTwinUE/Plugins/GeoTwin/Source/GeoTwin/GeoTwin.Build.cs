@@ -26,6 +26,7 @@ public class GeoTwin : ModuleRules
 			new string[]
 			{
 				"Core",
+                "CoreUObject",
 				// ... add other public dependencies that you statically link with here ...
 			}
 			);
@@ -35,6 +36,7 @@ public class GeoTwin : ModuleRules
 			new string[]
 			{
 				"CoreUObject",
+				"Core",
 				"Engine",
 				"Slate",
 				"SlateCore",
