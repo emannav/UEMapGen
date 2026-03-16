@@ -15,6 +15,7 @@
 #include "Features/MockFeatures.h"
 #include "Interaction/FeatureMetadataComponent.h"
 #include "Features/FeatureType.h"
+#include "OSM/OSMParser.h"
 
 // The constructor for the class
 AWorldGenerator::AWorldGenerator()
@@ -713,6 +714,24 @@ void AWorldGenerator::ClearQueueHighlight()
 	QueuedActors.Empty();
 
 	UE_LOG(LogTemp, Warning, TEXT("Cleared queue highlight"));
+}
+
+void AWorldGenerator::ParseOSM()
+{
+	TMap<int64, FOSMNode> Nodes;
+	TArray<FOSMWay> Ways;
+	FString Error;
+
+	const bool bSucc = UOSMParser::ParseOSMFile(FilePath, Nodes, Ways, Error);
+
+	if (!bSucc) {
+		UE_LOG(LogTemp, Error, TEXT("Unable to parse file %s"), *Error);
+		return;
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Parsed successfully %dNodes %dWays"), Nodes.Num(), Ways.Num());
+
+
 }
 
 
