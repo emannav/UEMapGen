@@ -2,7 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+// Needed for road splines
+#include "Components/SplineComponent.h"
+#include "Components/SplineMeshComponent.h"
+// Needed for highlight material effect
+#include "Materials/MaterialInterface.h"
+
 #include "WorldGenerator.generated.h"
+
 
 /**
  * Entry point for world generation
@@ -22,6 +29,17 @@ struct FChunkActorList
     UPROPERTY()
     TArray<AActor*> Actors;
 };
+
+// Workaround for nested containers in UPROPERTY
+USTRUCT(BlueprintType)
+struct FTagValueList
+{
+    GENERATED_BODY()
+
+    UPROPERTY(VisibleAnywhere)
+    TArray<FString> Values;
+};
+
 
 UCLASS()
 class GEOTWIN_API AWorldGenerator : public AActor
@@ -101,5 +119,55 @@ public:
     // Flag for spawn range of features; defaulted to 500.f
     UPROPERTY(EditAnywhere, Category = "World Generation")
     float SpawnRangeMeters = 500.f;
+    
+    // Filtering
 
+    // All discovered tags present in currently genned features.
+    UPROPERTY(VisibleAnywhere, Category = "Filtering")
+    TMap<FString, FTagValueList> AvailableFilters;
+
+    // Active filter (empty key/value = no filter)
+    UPROPERTY(EditAnywhere, Category = "Filtering")
+    FString ActiveFilterKey;
+
+    UPROPERTY(EditAnywhere, Category = "Filtering")
+    FString ActiveFilterValue;
+
+    UFUNCTION(CallInEditor, Category = "Filtering")
+    void BuildAvailableFilters();
+
+    UFUNCTION(CallInEditor, Category = "Filtering")
+    void ApplyFilter();
+
+    UFUNCTION(CallInEditor, Category = "Filtering")
+    void ClearFilter();
+
+    bool ActorMatchesActiveFilter(AActor* Actor) const;
+
+    // Queueing
+
+    UPROPERTY(EditAnywhere, Category = "Queue")
+    FString QueueTagKey;
+
+    UPROPERTY(EditAnywhere, Category = "Queue")
+    FString QueueTagValue;
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<AActor>> QueuedActors;
+
+    UFUNCTION(CallInEditor, Category = "Queue")
+    void ApplyQueueHighlight();
+
+    UFUNCTION(CallInEditor, Category = "Queue")
+    void ClearQueueHighlight();
+
+    bool ActorMatchesQueue(AActor* Actor) const;
+
+    void SetActorHighlighted(AActor* Actor, bool bHighlighted);
+
+    UPROPERTY(EditAnywhere, Category = "Queue")
+    TObjectPtr<UMaterialInterface> HighlightMaterial; // Changed approach to swap materials instead of post process highlight
+
+    // Cache original materials to restore them later
+    TMap<TObjectPtr<UMeshComponent>, TArray<TObjectPtr<UMaterialInterface>>> OriginalMaterials;
 };
