@@ -41,17 +41,18 @@ static TArray<FVector2D> MakeClosedRectFootprint(float MinX, float MinY, float M
  * 
  * Stand-in method only
  */
-void FMockFeatures::BuildMockFeatureSet(TArray<FBuildingFeature>& OutBuildings, TArray<FRoadFeature>& OutRoads)
+void FMockFeatures::BuildMockFeatureSet(TArray<FBuildingFeature>& OutBuildings, TArray<FRoadFeature>& OutRoads, int32 ChosenAmounts, float SpawnRangeMeters)
 {
-    OutBuildings = BuildMockBuildings();
+    OutBuildings = BuildMockBuildings(ChosenAmounts, SpawnRangeMeters);
     OutRoads = BuildMockRoads();
 }
 
+
 //Generates features for 3 simple buildings with defined base polygons, tags, etc. 
-TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings()
+TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings(int32 ChosenAmounts, float SpawnRangeMeters)
 {
     TArray<FBuildingFeature> Buildings;
-    Buildings.Reserve(3);
+    Buildings.Reserve(3 + ChosenAmounts);
 
     // Building 1: Fake residential block
     { // Side note: C++ allows independent scopes within methods
@@ -90,6 +91,53 @@ TArray<FBuildingFeature> FMockFeatures::BuildMockBuildings()
             {TEXT("name"), TEXT("Mock Utility")}
             });
         Buildings.Add(MoveTemp(buil));
+    }
+
+    // Section for randomly generating specified amount of buildings
+    int32 IdCount = 1004;
+
+    TArray<FString> TagsType = {
+        TEXT("residential"),
+        TEXT("commercial"),
+        TEXT("service")
+    };
+
+    TArray<FString> TagsName = {
+        TEXT("Alpha"),
+        TEXT("Beta"),
+        TEXT("Gamma"),
+        TEXT("Delta")
+    };
+
+    const int32 RandomCount = FMath::Max(0, FMath::RoundToInt(ChosenAmounts * 0.7f));
+
+    for (int32 i = 0; i < RandomCount; ++i)
+    {
+        const float BaseX = FMath::FRandRange(-SpawnRangeMeters, SpawnRangeMeters);
+        const float BaseY = FMath::FRandRange(-SpawnRangeMeters, SpawnRangeMeters);
+
+        const float Width = FMath::FRandRange(3.f, 6.f);
+        const float Depth = FMath::FRandRange(3.f, 6.f);
+        const float Height = FMath::FRandRange(8.f, 30.f);
+
+        const int32 TypeIndex = FMath::RandRange(0, TagsType.Num() - 1);
+        const int32 NameIndex = FMath::RandRange(0, TagsName.Num() - 1);
+
+        FBuildingFeature B;
+        B.SourceId = IdCount + i;
+        B.Footprint = MakeClosedRectFootprint(
+            BaseX,
+            BaseY,
+            BaseX + Width,
+            BaseY + Depth
+        );
+        B.HeightMeters = Height;
+        B.Tags = MakeTags({
+            {TEXT("building"), TagsType[TypeIndex]},
+            {TEXT("name"), TagsName[NameIndex] + FString::FromInt(i)}
+            });
+
+        Buildings.Add(MoveTemp(B));
     }
 
     return Buildings;

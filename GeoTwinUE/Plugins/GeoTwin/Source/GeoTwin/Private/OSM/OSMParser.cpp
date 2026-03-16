@@ -1,156 +1,139 @@
-//includes structs defined in public OSMParser.h
 #include "OSM/OSMParser.h"
-#include "C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\TinyXML2\tinyxml2.h"
-#include "C:\Program Files\Epic Games\UE_5.7\Engine\Source\ThirdParty\TinyXML2\tinyxml2.cpp"
-#include <string>
-#include <iostream>
-#include <map>
-#include <vector>
 
-using namespace std;
+#include "ThirdParty/tinyxml2/tinyxml2.h"
+#include "ThirdParty/tinyxml2/tinyxml2.cpp"
+#include "OSM/OSMTypes.h"
+
 using namespace tinyxml2;
 
-map<long long, Coordinates> nodes;
-vector<Building> buildings;
-vector<Road> roads;
-
-AOSMParser::AOSMParser()
+// Reads the doc
+static bool LoadDocument(const FString& FilePath, XMLDocument& Doc, FString& OutError)
 {
+    const FTCHARToUTF8 Utf8Path(*FilePath);
 
+    const XMLError Result = Doc.LoadFile(Utf8Path.Get());
+    if (Result != XML_SUCCESS)
+    {
+        OutError = FString::Printf(TEXT("Failed to load OSM file: %s"), *FilePath);
+        return false;
+    }
+
+    XMLElement* OsmRoot = Doc.FirstChildElement("osm");
+    if (!OsmRoot)
+    {
+        OutError = TEXT("XML file does not contain an <osm> root element.");
+        return false;
+    }
+
+    return true;
 }
 
-//& after type denotes being passed by value instead of reference, necessary for reading files.
-//* after type denotes a pointer value
- XMLElement* loadable(string fileName, XMLDocument& doc) {
-	//check doc can be opened
-	//the tinyxml2 LoadFile function returns an int error code, 0 for no error
-	if (!(doc.LoadFile(fileName.c_str()) == 0)) {
-		cout << "ERROR: unable to open file" << endl;
-		return nullptr;
-	}
-	//check doc is an osm file by searching for osm identifier
-	XMLElement* osm = doc.FirstChildElement("osm");
-	if (osm == nullptr) {
-		cout << "ERROR: not an osm file" << endl;
-		return nullptr;
-	}
-	return osm;
+// Parse the nodes
+static void ReadNodes(XMLElement* OsmRoot, TMap<int64, FOSMNode>& OutNodes)
+{
+    OutNodes.Empty();
+
+    for (XMLElement* NodeElem = OsmRoot->FirstChildElement("node");
+        NodeElem != nullptr;
+        NodeElem = NodeElem->NextSiblingElement("node"))
+    {
+        const XMLAttribute* IdAttr = NodeElem->FindAttribute("id");
+        const XMLAttribute* LatAttr = NodeElem->FindAttribute("lat");
+        const XMLAttribute* LonAttr = NodeElem->FindAttribute("lon");
+
+        if (!IdAttr || !LatAttr || !LonAttr)
+        {
+            continue;
+        }
+
+        FOSMNode Node;
+        Node.Id = IdAttr->Int64Value();
+        Node.Latitude = LatAttr->DoubleValue();
+        Node.Longitude = LonAttr->DoubleValue();
+
+        OutNodes.Add(Node.Id, Node);
+    }
 }
 
-//Takes the osm identifier and iterates through its nodes to populate a map with each of them
-int readNodes(XMLElement* doc, map<long long, Coordinates>& Nodes) {
-	int numNodes = 0;
-	//nodes contained within osm identifier, so child element
-	XMLElement* node = doc->FirstChildElement("node");
+// Parse the ways
+static void ReadWays(XMLElement* OsmRoot, TArray<FOSMWay>& OutWays)
+{
+    OutWays.Empty();
 
-	//iterate through each node
-	while (node != nullptr) {
-		const XMLAttribute* nodeId = node->FindAttribute("id");
-		const XMLAttribute* nodeLat = node->FindAttribute("lat");
-		const XMLAttribute* nodeLon = node->FindAttribute("lon");
+    for (XMLElement* WayElem = OsmRoot->FirstChildElement("way");
+        WayElem != nullptr;
+        WayElem = WayElem->NextSiblingElement("way"))
+    {
+        const XMLAttribute* IdAttr = WayElem->FindAttribute("id");
+        if (!IdAttr)
+        {
+            continue;
+        }
 
-		//Populates map with an id and a struct called Coordinates defined in the .h file.
-		if (!(nodeId == nullptr || nodeLat == nullptr || nodeLon == nullptr)) {
-			long long id = nodeId->Int64Value();
-			Nodes[id] = Coordinates(id, nodeLat->DoubleValue(), nodeLon->DoubleValue());
-			numNodes++;
-		}
+        FOSMWay Way;
+        Way.Id = IdAttr->Int64Value();
 
-		//each node on the same level, so they are sibling elements
-		node = node->NextSiblingElement("node");
-	}
+        // Read node references in order
+        for (XMLElement* NdElem = WayElem->FirstChildElement("nd");
+            NdElem != nullptr;
+            NdElem = NdElem->NextSiblingElement("nd"))
+        {
+            const XMLAttribute* RefAttr = NdElem->FindAttribute("ref");
+            if (RefAttr)
+            {
+                Way.NodeIds.Add(RefAttr->Int64Value());
+            }
+        }
 
-	return numNodes;
+        // Read tags
+        for (XMLElement* TagElem = WayElem->FirstChildElement("tag");
+            TagElem != nullptr;
+            TagElem = TagElem->NextSiblingElement("tag"))
+        {
+            const XMLAttribute* KAttr = TagElem->FindAttribute("k");
+            const XMLAttribute* VAttr = TagElem->FindAttribute("v");
 
+            if (KAttr && VAttr)
+            {
+                Way.Tags.Add(
+                    UTF8_TO_TCHAR(KAttr->Value()),
+                    UTF8_TO_TCHAR(VAttr->Value())
+                );
+            }
+        }
+
+        OutWays.Add(MoveTemp(Way));
+    }
 }
 
-void addRoad(XMLElement* way, const XMLAttribute* wayId, map<long long, Coordinates>& Nodes, vector<Road>& Roads) {
-	Road road(wayId->Int64Value());
-	XMLElement* node = way->FirstChildElement("nd");
+// Essentially the launcher
+bool UOSMParser::ParseOSMFile(
+    const FString& FilePath,
+    TMap<int64, FOSMNode>& OutNodes,
+    TArray<FOSMWay>& OutWays,
+    FString& OutError)
+{
+    OutNodes.Empty();
+    OutWays.Empty();
+    OutError.Empty();
 
-	while (node != nullptr) {
-		//Adds id of each node on the way to the road's Node list
-		const XMLAttribute* nodeRef = node->FindAttribute("ref");
-		if (nodeRef != nullptr) {
-			long long nodeId = nodeRef->Int64Value();
-			if (Nodes.find(nodeId) != Nodes.end()) {
-				road.Nodes.push_back(nodeId);
-			}
-		}
-		node = node->NextSiblingElement("nd");
-	}
+    XMLDocument Doc;
+    if (!LoadDocument(FilePath, Doc, OutError))
+    {
+        return false;
+    }
 
-	Roads.push_back(road);
-}
+    XMLElement* OsmRoot = Doc.FirstChildElement("osm");
+    if (!OsmRoot)
+    {
+        OutError = TEXT("Missing <osm> root element.");
+        return false;
+    }
 
-void addBuilding(XMLElement* way, const XMLAttribute* wayId, map<long long, Coordinates>& Nodes, vector<Building>& Buildings,
-	const char* buildingType) {
-	Building building(wayId->Int64Value(), buildingType);
-	XMLElement* node = way->FirstChildElement("nd");
+    ReadNodes(OsmRoot, OutNodes);
+    ReadWays(OsmRoot, OutWays);
 
-	while (node != nullptr) {
-		const XMLAttribute* nodeRef = node->FindAttribute("ref");
-		if (nodeRef != nullptr) {
-			long long nodeId = nodeRef->Int64Value();
-			if (Nodes.find(nodeId) != Nodes.end()) {
-				building.Nodes.push_back(nodeId);
-			}
-		}
-		node = node->NextSiblingElement("nd");
-	}
-
-	Buildings.push_back(building);
-}
-
-//Takes pointers for building and road lists and populates them as it runs.
-//Since pointers are used, no need to return them.
-pair<int, int> readRoadsAndBuildings(XMLElement* doc, map<long long, Coordinates>& Nodes, vector<Road>& Roads, vector<Building>& Buildings) {
-	int numRoads = 0;
-	int numBuildings = 0;
-	//Way is collection of nodes in OSM file
-	//Road = way, building = way outline filled in
-	XMLElement* way = doc->FirstChildElement("way");
-
-	//Iterate through each way in the osm
-	while (way != nullptr) {
-		const XMLAttribute* wayId = way->FindAttribute("id");
-		if (wayId != nullptr) {
-			XMLElement* tag = way->FirstChildElement("tag");
-			//iterate through each tag in the way to see whether it's a road or building
-			while (tag != nullptr) {
-				const XMLAttribute* wayType = tag->FindAttribute("k");
-				//highway is the key for road
-				if (strcmp(wayType->Value(), "highway") == 0) {
-					numRoads++;
-					addRoad(way, wayId, Nodes, Roads);
-					break;
-				}
-				else if (strcmp(wayType->Value(), "building") == 0) {
-					const XMLAttribute* buildingType = tag->FindAttribute("v");
-					if (buildingType != nullptr) {
-						numBuildings++;
-						addBuilding(way, wayId, Nodes, Buildings, buildingType->Value());
-					}
-					break;
-				}
-				tag = tag->NextSiblingElement("tag");
-			}
-		}
-		way = way->NextSiblingElement("way");
-
-	}
-
-	return { numRoads, numBuildings };
-
-}
-
-void AOSMParser :: parse(string fileName, XMLDocument& doc) {
-
-	XMLElement* firstElement = loadable(fileName, doc);
-	if (firstElement != nullptr) {
-		readNodes(firstElement, nodes);
-		readRoadsAndBuildings(firstElement, nodes, roads, buildings);
-	}
+    return true;
 }
 
 
