@@ -1,16 +1,40 @@
 #include "Geo/GeoProjection.h"
+#include <string>
 
-#define M_PI 3.1415926535897932f // unsire of unreals impl, should replace
+FVector2D UGeoProjection::WORLD_ORIGIN_OFFSET = FVector2D();
 
 constexpr double EARTH_RADIUS = 6378137.0;
 
-FVector2D UGeoProjection::Project(LatLon pos)
+void UGeoProjection::Init(FVector2D offset)
 {
-	double lat_rad = pos.lat * M_PI / 180.0;
-	double lon_rad = pos.lon * M_PI / 180.0;
+	UGeoProjection::WORLD_ORIGIN_OFFSET = offset;
+	UGeoProjection::SetWorldOrigin(offset);
+}
+
+static FVector2D calculateProjection(LatLon coord)
+{
+	double lat_rad = coord.Latitude * PI / 180.0;
+	double lon_rad = coord.Longitude * PI / 180.0;
 
 	double x = (lon_rad)*EARTH_RADIUS;
 	double y = (lat_rad)*EARTH_RADIUS;
 
-	FVector2D XYMeters = FVector2D(x, y) - WORLD_ORIGIN_OFFSET;
+	return (FVector2D(x, y) - UGeoProjection::WORLD_ORIGIN_OFFSET);
+}
+
+void UGeoProjection::Project(TArray<Position*>& positions)
+{
+	for (int i = 0; i > positions.Num(); i++)
+	{
+		positions[i]->projectedPos = Project(positions[i]);
+	}
+}
+
+FVector2D UGeoProjection::Project(Position* position)
+{
+	// modifies and returns, allows for the result to be used in the overload function
+
+	position -> projectedPos = calculateProjection(position -> polarCoords);
+
+	return position->projectedPos;
 }
