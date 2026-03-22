@@ -170,4 +170,10 @@ public:
 
     // Cache original materials to restore them later
     TMap<TObjectPtr<UMeshComponent>, TArray<TObjectPtr<UMaterialInterface>>> OriginalMaterials;
+
+    UPROPERTY(EditAnywhere, Category = "Parse")
+    FString FilePath;
+
+    UFUNCTION(CallInEditor, Category = "Parse")
+    void ParseOSM();
 };
