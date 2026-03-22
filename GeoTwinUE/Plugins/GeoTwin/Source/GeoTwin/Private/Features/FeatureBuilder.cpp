@@ -49,6 +49,7 @@ void addBuilding(TArray<FBuildingFeature>& Buildings,
     //TArray<LatLon> Coords = convertLatLon(Building.NodeIds, Nodes);
     
     //newBuilding.Footprint.add((maxX, maxY), (maxX, minY) etc)
+    //Roads.add(newBuilding);
 
 }
 
@@ -61,6 +62,7 @@ void addRoad(TArray<FRoadFeature>& Roads,
     newRoad.SourceId = Road.Id;
     newRoad.Tags = Road.Tags;
     //newRoad.Centreline = convertLatLon(Road.NodeIds, Nodes);
+    //Roads.add(newRoad);
 
 }
 
@@ -72,7 +74,7 @@ void addRoad(TArray<FRoadFeature>& Roads,
 
     //{
         //FOSMNode node = find(Nodes.begin(), Nodes.end(), nodeId);
-        //Coords.add(LatLon(node.Latitude, node.Longitude));
+        //Coords.add(Project(LatLon(node.Latitude, node.Longitude)));
     //}
     // 
     // return coords;
