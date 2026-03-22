@@ -6,6 +6,8 @@
 #include "OSM/OSMTypes.h"
 #include "Geo/GeoProjection.h"
 
+using namespace std;
+
 void checkFeatureType(TMap<int64, FOSMNode>& Nodes,
     TArray<FOSMWay>& Way,
     TArray<FBuildingFeature>& Buildings,
@@ -18,14 +20,14 @@ void checkFeatureType(TMap<int64, FOSMNode>& Nodes,
 
             if (tag.Key == "highway") {
 
-                //addRoad method
+                addRoad(Roads, Nodes, way);
                 break;
 
             }
 
             else if (tag.Key == "building") {
 
-                //addBuilding method
+                addBuilding(Buildings, Nodes, way);
                 break;
 
             }
@@ -35,3 +37,43 @@ void checkFeatureType(TMap<int64, FOSMNode>& Nodes,
     }
 
 }
+
+void addBuilding(TArray<FBuildingFeature>& Buildings,
+                TMap<int64, FOSMNode>& Nodes,
+                FOSMWay Building) 
+{
+
+    FBuildingFeature newBuilding;
+    newBuilding.SourceId = Building.Id;
+    newBuilding.Tags = Building.Tags;
+    //TArray<LatLon> Coords = convertLatLon(Building.NodeIds, Nodes);
+    
+    //newBuilding.Footprint.add((maxX, maxY), (maxX, minY) etc)
+
+}
+
+void addRoad(TArray<FRoadFeature>& Roads,
+    TMap<int64, FOSMNode>& Nodes,
+    FOSMWay Road)
+{
+
+    FBuildingFeature newRoad;
+    newRoad.SourceId = Road.Id;
+    newRoad.Tags = Road.Tags;
+    //newRoad.Centreline = convertLatLon(Road.NodeIds, Nodes);
+
+}
+
+//TArray<LatLon> convertLatLon(TArray<int64> NodeIds,
+                   //TMap<int64, FOSMNode>& Nodes)
+//{
+    //TArray<LatLon> coords;
+    //for (auto nodeId : NodeIds)
+
+    //{
+        //FOSMNode node = find(Nodes.begin(), Nodes.end(), nodeId);
+        //Coords.add(LatLon(node.Latitude, node.Longitude));
+    //}
+    // 
+    // return coords;
+//}
