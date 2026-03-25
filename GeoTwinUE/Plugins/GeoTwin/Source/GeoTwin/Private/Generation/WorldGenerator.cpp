@@ -17,6 +17,8 @@
 #include "Features/FeatureType.h"
 #include "OSM/OSMParser.h"
 
+#include "Features/FeatureBuilder.h"
+
 // The constructor for the class
 AWorldGenerator::AWorldGenerator()
 {
@@ -89,7 +91,7 @@ static FString GetFeatureDisplayName(
 
 
 // Simple method to clear all generated actors.
-void AWorldGenerator::ClearGenerated()
+void AWorldGenerator::ClearGeneratedTest()
 {
 	// Ensures original materials are cleared after highlight material swap
 	OriginalMaterials.Empty();
@@ -109,11 +111,11 @@ void AWorldGenerator::ClearGenerated()
 	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared all generated actors"));
 }
 
-void AWorldGenerator::Generate()
+void AWorldGenerator::GenerateTest()
 {
 	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
 
-	ClearGenerated(); // Remove previously generated to prevent memory exhaustion.
+	ClearGeneratedTest(); // Remove previously generated to prevent memory exhaustion.
 
 	// Clear chunk state
 	ChunkToActors.Empty();
@@ -716,6 +718,7 @@ void AWorldGenerator::ClearQueueHighlight()
 	UE_LOG(LogTemp, Warning, TEXT("Cleared queue highlight"));
 }
 
+// Parses, and builds features for given OSM data file
 void AWorldGenerator::ParseOSM()
 {
 	TMap<int64, FOSMNode> Nodes;
@@ -724,14 +727,22 @@ void AWorldGenerator::ParseOSM()
 
 	const bool bSucc = UOSMParser::ParseOSMFile(FilePath, Nodes, Ways, Error);
 
-	if (!bSucc) {
-		UE_LOG(LogTemp, Error, TEXT("Unable to parse file %s"), *Error);
+	if (!bSucc)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Unable to parse file: %s"), *Error);
 		return;
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Parsed successfully %dNodes %dWays"), Nodes.Num(), Ways.Num());
+	UE_LOG(LogTemp, Warning, TEXT("Parsed successfully: %d Nodes, %d Ways"), Nodes.Num(), Ways.Num());
 
+	ParsedBuildings.Empty();
+	ParsedRoads.Empty();
 
+	UFeatureBuilder::BuildFeatures(Nodes, Ways, ParsedBuildings, ParsedRoads);
+
+	UE_LOG(LogTemp, Warning, TEXT("Built features: %d Buildings, %d Roads"),
+		ParsedBuildings.Num(),
+		ParsedRoads.Num());
 }
 
 
