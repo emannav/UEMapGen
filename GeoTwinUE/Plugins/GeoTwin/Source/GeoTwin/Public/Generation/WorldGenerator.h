@@ -182,4 +182,10 @@ public:
     // Stores the true parse features (not test data anymore)
     TArray<FBuildingFeature> ParsedBuildings;
     TArray<FRoadFeature> ParsedRoads;
+
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
+    void Generate();
+
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
+    void ClearGenerated();
 };
