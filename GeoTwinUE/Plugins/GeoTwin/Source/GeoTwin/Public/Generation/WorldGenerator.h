@@ -50,10 +50,10 @@ public:
     AWorldGenerator();
 
     /** Temporary hook for testing generation flow. */
-    UFUNCTION(CallInEditor, Category = "World Generation")
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
     void Generate();
 
-    UFUNCTION(CallInEditor, Category = "World Generation")
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
     void ClearGenerated();
 
     UPROPERTY(Transient)
@@ -103,7 +103,7 @@ public:
     TObjectPtr<UStaticMesh> RoadMesh; // default can be Cube
 
     UPROPERTY(EditAnywhere, Category = "World Generation")
-    float RoadThicknessMeters = 0.2f; // how “tall” the road is
+    float RoadThicknessMeters = 0.2f; // how ï¿½tallï¿½ the road is
 
     UPROPERTY(EditAnywhere, Category = "World Generation")
     float RoadZOffsetCm = 5.f; // lift slightly to avoid z-fighting
