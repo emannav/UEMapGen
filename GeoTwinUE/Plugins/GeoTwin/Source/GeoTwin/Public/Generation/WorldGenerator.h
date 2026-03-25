@@ -51,13 +51,6 @@ class GEOTWIN_API AWorldGenerator : public AActor
 public:
     AWorldGenerator();
 
-    /** Temporary hook for testing generation flow. */
-    UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
-    void GenerateTest();
-
-    UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
-    void ClearGeneratedTest();
-
     UPROPERTY(Transient)
     TArray<TObjectPtr<AActor>> SpawnedActors;
 
@@ -188,4 +181,6 @@ public:
 
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
     void ClearGenerated();
+
+    void GenerateFromFeatures(const TArray<FBuildingFeature>& Buildings, const TArray<FRoadFeature>& Roads);
 };

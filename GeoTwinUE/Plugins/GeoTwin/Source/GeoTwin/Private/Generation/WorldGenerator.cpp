@@ -19,6 +19,7 @@
 
 #include "Features/FeatureBuilder.h"
 #include "Geo/GeoProjection.h"
+#include "ProceduralMeshComponent.h"
 
 // The constructor for the class
 AWorldGenerator::AWorldGenerator()
@@ -88,271 +89,6 @@ static FString GetFeatureDisplayName(
 	}
 
 	return FString::Printf(TEXT("%s_%lld"), *FallbackPrefix, SourceId);
-}
-
-
-// Simple method to clear all generated actors.
-void AWorldGenerator::ClearGeneratedTest()
-{
-	// Ensures original materials are cleared after highlight material swap
-	OriginalMaterials.Empty();
-
-	for (AActor* A : SpawnedActors)
-	{
-		if (IsValid(A))
-		{
-			A->Destroy();
-		}
-	}
-	SpawnedActors.Empty();
-
-	// Removes DebugLines; a way to remove our "roads" after deletion
-	FlushPersistentDebugLines(GetWorld());
-
-	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared all generated actors"));
-}
-
-void AWorldGenerator::GenerateTest()
-{
-	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
-
-	ClearGeneratedTest(); // Remove previously generated to prevent memory exhaustion.
-
-	// Clear chunk state
-	ChunkToActors.Empty();
-	LoadedChunks.Empty();
-	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
-
-	// Temporary: pulls mock data to validate integration
-	TArray<FBuildingFeature> Buildings;
-	TArray<FRoadFeature> Roads;
-	FMockFeatures::BuildMockFeatureSet(Buildings, Roads, ChosenAmounts, SpawnRangeMeters);
-
-	if (!CubeMesh)
-	{
-		UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Cube mesh not loaded"));
-		return;
-	}
-
-
-	// Building generation; simple cube approximations
-	for (const FBuildingFeature& B : Buildings)
-	{
-
-		// A valid building footprint must be a closed polygon (min 4 points); sanity check
-		if (B.Footprint.Num() < 4)
-			continue;
-
-		const FVector2D Centre = GetAnchorCentre2D(B.Footprint);
-
-		FVector2D Min, Max;
-		GetFootprintScale2D(B.Footprint, Min, Max);
-
-		const float WidthM = FMath::Max(0.5f, Max.X - Min.X);
-		const float DepthM = FMath::Max(0.5f, Max.Y - Min.Y);
-		const float HeightM = FMath::Max(0.5f, B.HeightMeters);
-
-		// Unreal units = cm. Our features = m. Convert here (*100.f).
-		const FVector SpawnLocationCm(Centre.X * 100.f, Centre.Y * 100.f, (HeightM * 100.f) * 0.5f);
-
-		const FString* NameTag = B.Tags.Find(TEXT("name"));
-		FString Name = NameTag ? *NameTag : TEXT("Unknown");
-
-		UE_LOG(LogTemp, Warning,
-			TEXT("Generated %s at meters(%.2f, %.2f) -> UE(%s)"),
-			*Name,
-			Centre.X,
-			Centre.Y,
-			*SpawnLocationCm.ToString()
-		);
-
-
-		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
-		// Spawn succeeds
-		if (!BuildingActor) continue;
-
-		// Set the mesh component for the building
-		UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BuildingActor);
-		if (!MeshComp)
-		{
-			continue;
-		}
-
-		// Set the actual mesh regarding the component
-		UStaticMesh* MeshToUse = BuildingMesh ? BuildingMesh : CubeMesh;
-		if (!MeshToUse)
-		{
-			continue;
-		}
-
-		// Set the mesh components
-		MeshComp->SetStaticMesh(MeshToUse);
-
-		BuildingActor->SetRootComponent(MeshComp);
-		MeshComp->RegisterComponent();
-		BuildingActor->AddInstanceComponent(MeshComp);
-
-		BuildingActor->SetActorLocation(SpawnLocationCm);
-
-		// Cube is 100cm in engine basic shapes by default, so scale relative to that.
-		const FVector Scale((WidthM * 100.f) / 100.f, (DepthM * 100.f) / 100.f, (HeightM * 100.f) / 100.f);
-		MeshComp->SetWorldScale3D(Scale);
-
-		// Metadata
-		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(BuildingActor);
-		Meta->SourceId = B.SourceId;
-		Meta->Tags = B.Tags;
-		Meta->FeatureType = EFeatureType::Building;
-		Meta->RegisterComponent();
-		Meta->BoundsMinMeters = Min;
-		Meta->BoundsMaxMeters = Max;
-		BuildingActor->AddInstanceComponent(Meta);
-
-		// Appropriately name the actor
-		const FString BuildingLabel = GetFeatureDisplayName(
-			B.Tags,
-			TEXT("Building"),
-			B.SourceId
-		);
-
-		BuildingActor->SetActorLabel(BuildingLabel);
-
-
-		SpawnedActors.Add(BuildingActor);
-
-		// Chunk section
-		AddActorToChunks(BuildingActor, Min, Max);
-		// Starts hidden; Tick reveals relevant chunks
-		BuildingActor->SetActorHiddenInGame(true);
-		BuildingActor->SetActorEnableCollision(false);
-
-	}
-
-	// Road generation; spline-based
-	for (const FRoadFeature& R : Roads)
-	{
-		if (R.Centerline.Num() < 2)
-			continue;
-
-		// Get road bounds in meters based on centreline
-		FVector2D Min(FLT_MAX, FLT_MAX);
-		FVector2D Max(-FLT_MAX, -FLT_MAX);
-
-		for (const FVector2D& P : R.Centerline)
-		{
-			Min.X = FMath::Min(Min.X, P.X);
-			Min.Y = FMath::Min(Min.Y, P.Y);
-			Max.X = FMath::Max(Max.X, P.X);
-			Max.Y = FMath::Max(Max.Y, P.Y);
-		}
-
-		// Optional debug line
-		if (bDrawRoadDebug)
-		{
-			for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
-			{
-				const FVector A(R.Centerline[i].X * 100.f, R.Centerline[i].Y * 100.f, 10.f);
-				const FVector B(R.Centerline[i + 1].X * 100.f, R.Centerline[i + 1].Y * 100.f, 10.f);
-
-				DrawDebugLine(GetWorld(), A, B, FColor::Green, true, 0.f, 0, 8.f);
-			}
-		}
-
-		// Spawn road actor at origin; root and spline define the transforms
-		AActor* RoadActor = GetWorld()->SpawnActor<AActor>(
-			AActor::StaticClass(),
-			FVector::ZeroVector,
-			FRotator::ZeroRotator
-		);
-		if (!RoadActor) continue;
-
-		// Minimal root component so the actor has a stable transform
-		USceneComponent* Root = NewObject<USceneComponent>(RoadActor);
-		RoadActor->SetRootComponent(Root);
-		Root->RegisterComponent();
-		RoadActor->AddInstanceComponent(Root);
-
-		// Place the actor at world origin for simplicity; spline points will be local to actor
-		RoadActor->SetActorLocation(FVector::ZeroVector);
-
-		// Create spline component
-		USplineComponent* SplineComp = NewObject<USplineComponent>(RoadActor);
-		if (!SplineComp) continue;
-
-		SplineComp->SetupAttachment(Root);
-		SplineComp->RegisterComponent();
-		RoadActor->AddInstanceComponent(SplineComp);
-
-		// Add spline points from centerline (stored in meters, converted to cm)
-		for (const FVector2D& P : R.Centerline)
-		{
-			const FVector LocalPoint(P.X * 100.f, P.Y * 100.f, RoadZOffsetCm);
-			SplineComp->AddSplinePoint(LocalPoint, ESplineCoordinateSpace::Local, false);
-		}
-		SplineComp->UpdateSpline();
-
-		// Create spline mesh segments between spline points
-		UStaticMesh* MeshToUse = RoadMesh ? RoadMesh : CubeMesh;
-		if (MeshToUse)
-		{
-			const float WidthCm = FMath::Max(10.f, R.WidthMeters * 100.f);
-			const float ThicknessCm = FMath::Max(1.f, RoadThicknessMeters * 100.f);
-
-			// -1 as splines work in pairs
-			for (int32 i = 0; i < SplineComp->GetNumberOfSplinePoints() - 1; ++i)
-			{
-				USplineMeshComponent* SplineMesh = NewObject<USplineMeshComponent>(RoadActor);
-				if (!SplineMesh) continue;
-
-				SplineMesh->SetStaticMesh(MeshToUse);
-				SplineMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				SplineMesh->SetupAttachment(SplineComp);
-
-				FVector StartPos, StartTangent, EndPos, EndTangent;
-				SplineComp->GetLocationAndTangentAtSplinePoint(i, StartPos, StartTangent, ESplineCoordinateSpace::Local);
-				SplineComp->GetLocationAndTangentAtSplinePoint(i + 1, EndPos, EndTangent, ESplineCoordinateSpace::Local);
-
-				SplineMesh->SetStartAndEnd(StartPos, StartTangent, EndPos, EndTangent);
-
-				// Cube mesh defaults to 100cm in X/Y/Z, so:
-				// X follows the spline, Y is width, Z is thickness
-				SplineMesh->SetStartScale(FVector2D(WidthCm / 100.f, ThicknessCm / 100.f));
-				SplineMesh->SetEndScale(FVector2D(WidthCm / 100.f, ThicknessCm / 100.f));
-
-				SplineMesh->RegisterComponent();
-				RoadActor->AddInstanceComponent(SplineMesh);
-			}
-		}
-
-		// Metadata
-		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
-		Meta->SourceId = R.SourceId;
-		Meta->Tags = R.Tags;
-		Meta->FeatureType = EFeatureType::Road;
-		Meta->RegisterComponent();
-		Meta->BoundsMinMeters = Min;
-		Meta->BoundsMaxMeters = Max;
-		RoadActor->AddInstanceComponent(Meta);
-
-		// Appropriately name the actor
-		const FString RoadLabel = GetFeatureDisplayName(
-			R.Tags,
-			TEXT("Road"),
-			R.SourceId
-		);
-
-		RoadActor->SetActorLabel(RoadLabel);
-
-		SpawnedActors.Add(RoadActor);
-
-		// Chunk section
-		AddActorToChunks(RoadActor, Min, Max);
-
-		// Starts hidden; Tick reveals relevant chunks
-		RoadActor->SetActorHiddenInGame(true);
-		RoadActor->SetActorEnableCollision(false);
-	}
-	BuildAvailableFilters();
 }
 
 // Converts cm location data to a chunk vector
@@ -808,17 +544,142 @@ void AWorldGenerator::ClearGenerated()
 	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Cleared parsed generated actors"));
 }
 
+// Splits generation based on parsed file
 void AWorldGenerator::Generate()
 {
 	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
 
-	if (ParsedBuildings.Num() == 0 && ParsedRoads.Num() == 0)
+	ClearGenerated();
+
+	const bool bHasParsedFeatures = (ParsedBuildings.Num() > 0 || ParsedRoads.Num() > 0);
+
+	if (bHasParsedFeatures)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: No parsed features available. Run ParseOSM first."));
-		return;
+		UE_LOG(LogTemp, Warning, TEXT("Generating from parsed OSM features"));
+		GenerateFromFeatures(ParsedBuildings, ParsedRoads);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No parsed features found; generating mock features"));
+
+		TArray<FBuildingFeature> MockBuildings;
+		TArray<FRoadFeature> MockRoads;
+		FMockFeatures::BuildMockFeatureSet(MockBuildings, MockRoads, ChosenAmounts, SpawnRangeMeters);
+
+		GenerateFromFeatures(MockBuildings, MockRoads);
+	}
+}
+
+
+static bool BuildExtrudedFootprintMesh(
+	UProceduralMeshComponent* ProcMesh,
+	const TArray<FVector2D>& Footprint,
+	float HeightM)
+{
+	if (!ProcMesh)
+	{
+		return false;
 	}
 
-	ClearGenerated();
+	const int32 Count = Footprint.Num();
+	if (Count < 4)
+	{
+		return false;
+	}
+
+	const int32 End = (Footprint[0] == Footprint[Count - 1]) ? (Count - 1) : Count;
+	if (End < 3)
+	{
+		return false;
+	}
+
+	const float HeightCm = HeightM * 100.f;
+
+	TArray<FVector> Vertices;
+	TArray<int32> Triangles;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UVs;
+	TArray<FProcMeshTangent> Tangents;
+	TArray<FColor> Colors;
+
+	Vertices.Reserve(End * 2);
+
+	// Bottom vertices
+	for (int32 i = 0; i < End; ++i)
+	{
+		Vertices.Add(FVector(Footprint[i].X * 100.f, Footprint[i].Y * 100.f, 0.f));
+	}
+
+	// Top vertices
+	for (int32 i = 0; i < End; ++i)
+	{
+		Vertices.Add(FVector(Footprint[i].X * 100.f, Footprint[i].Y * 100.f, HeightCm));
+	}
+
+	// Bottom face (fan)
+	for (int32 i = 1; i < End - 1; ++i)
+	{
+		Triangles.Add(0);
+		Triangles.Add(i + 1);
+		Triangles.Add(i);
+	}
+
+	// Top face (fan, reversed winding)
+	const int32 TopOffset = End;
+	for (int32 i = 1; i < End - 1; ++i)
+	{
+		Triangles.Add(TopOffset);
+		Triangles.Add(TopOffset + i);
+		Triangles.Add(TopOffset + i + 1);
+	}
+
+	// Walls
+	for (int32 i = 0; i < End; ++i)
+	{
+		const int32 Next = (i + 1) % End;
+
+		const int32 BottomA = i;
+		const int32 BottomB = Next;
+		const int32 TopA = TopOffset + i;
+		const int32 TopB = TopOffset + Next;
+
+		Triangles.Add(BottomA);
+		Triangles.Add(TopA);
+		Triangles.Add(TopB);
+
+		Triangles.Add(BottomA);
+		Triangles.Add(TopB);
+		Triangles.Add(BottomB);
+	}
+
+	Normals.Init(FVector::UpVector, Vertices.Num());
+	UVs.Init(FVector2D::ZeroVector, Vertices.Num());
+	Colors.Init(FColor::White, Vertices.Num());
+	Tangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), Vertices.Num());
+
+	ProcMesh->CreateMeshSection(
+		0,
+		Vertices,
+		Triangles,
+		Normals,
+		UVs,
+		Colors,
+		Tangents,
+		true
+	);
+
+	return true;
+}
+
+// Streamlined generation for test/real features
+void AWorldGenerator::GenerateFromFeatures(
+	const TArray<FBuildingFeature>& Buildings,
+	const TArray<FRoadFeature>& Roads)
+{
+	// Clear chunk state before rebuilding
+	ChunkToActors.Empty();
+	LoadedChunks.Empty();
+	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
 
 	if (!CubeMesh)
 	{
@@ -826,8 +687,8 @@ void AWorldGenerator::Generate()
 		return;
 	}
 
-	// Building generation from parsed data
-	for (const FBuildingFeature& B : ParsedBuildings)
+	// Building generation
+	for (const FBuildingFeature& B : Buildings)
 	{
 		if (B.Footprint.Num() < 4)
 		{
@@ -835,52 +696,49 @@ void AWorldGenerator::Generate()
 			continue;
 		}
 
-		const FVector2D Centre = GetAnchorCentre2D(B.Footprint);
-
 		FVector2D Min, Max;
 		GetFootprintScale2D(B.Footprint, Min, Max);
 
-		const float WidthM = FMath::Max(0.5f, Max.X - Min.X);
-		const float DepthM = FMath::Max(0.5f, Max.Y - Min.Y);
 		const float HeightM = FMath::Max(0.5f, B.HeightMeters);
-
-		const FVector SpawnLocationCm(Centre.X * 100.f, Centre.Y * 100.f, (HeightM * 100.f) * 0.5f);
 
 		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(
 			AActor::StaticClass(),
 			FVector::ZeroVector,
 			FRotator::ZeroRotator
 		);
-		if (!BuildingActor) continue;
+		if (!BuildingActor)
+		{
+			continue;
+		}
 
-		UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BuildingActor);
-		if (!MeshComp) continue;
+		UProceduralMeshComponent* ProcMesh = NewObject<UProceduralMeshComponent>(BuildingActor);
+		if (!ProcMesh)
+		{
+			BuildingActor->Destroy();
+			continue;
+		}
 
-		UStaticMesh* MeshToUse = BuildingMesh ? BuildingMesh : CubeMesh;
-		if (!MeshToUse) continue;
+		BuildingActor->SetRootComponent(ProcMesh);
+		ProcMesh->RegisterComponent();
+		BuildingActor->AddInstanceComponent(ProcMesh);
 
-		MeshComp->SetStaticMesh(MeshToUse);
-		BuildingActor->SetRootComponent(MeshComp);
-		MeshComp->RegisterComponent();
-		BuildingActor->AddInstanceComponent(MeshComp);
-
-		BuildingActor->SetActorLocation(SpawnLocationCm);
-
-		const FVector Scale(
-			(WidthM * 100.f) / 100.f,
-			(DepthM * 100.f) / 100.f,
-			(HeightM * 100.f) / 100.f
-		);
-		MeshComp->SetWorldScale3D(Scale);
+		if (!BuildExtrudedFootprintMesh(ProcMesh, B.Footprint, HeightM))
+		{
+			BuildingActor->Destroy();
+			continue;
+		}
 
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(BuildingActor);
-		Meta->SourceId = B.SourceId;
-		Meta->Tags = B.Tags;
-		Meta->FeatureType = EFeatureType::Building;
-		Meta->BoundsMinMeters = Min;
-		Meta->BoundsMaxMeters = Max;
-		Meta->RegisterComponent();
-		BuildingActor->AddInstanceComponent(Meta);
+		if (Meta)
+		{
+			Meta->SourceId = B.SourceId;
+			Meta->Tags = B.Tags;
+			Meta->FeatureType = EFeatureType::Building;
+			Meta->BoundsMinMeters = Min;
+			Meta->BoundsMaxMeters = Max;
+			Meta->RegisterComponent();
+			BuildingActor->AddInstanceComponent(Meta);
+		}
 
 		const FString BuildingLabel = GetFeatureDisplayName(
 			B.Tags,
@@ -895,11 +753,13 @@ void AWorldGenerator::Generate()
 		BuildingActor->SetActorEnableCollision(false);
 	}
 
-	// Road generation from parsed data
-	for (const FRoadFeature& R : ParsedRoads)
+	// Road generation
+	for (const FRoadFeature& R : Roads)
 	{
 		if (R.Centerline.Num() < 2)
+		{
 			continue;
+		}
 
 		FVector2D Min(FLT_MAX, FLT_MAX);
 		FVector2D Max(-FLT_MAX, -FLT_MAX);
@@ -928,17 +788,29 @@ void AWorldGenerator::Generate()
 			FVector::ZeroVector,
 			FRotator::ZeroRotator
 		);
-		if (!RoadActor) continue;
+		if (!RoadActor)
+		{
+			continue;
+		}
 
 		USceneComponent* Root = NewObject<USceneComponent>(RoadActor);
+		if (!Root)
+		{
+			RoadActor->Destroy();
+			continue;
+		}
+
 		RoadActor->SetRootComponent(Root);
 		Root->RegisterComponent();
 		RoadActor->AddInstanceComponent(Root);
-
 		RoadActor->SetActorLocation(FVector::ZeroVector);
 
 		USplineComponent* SplineComp = NewObject<USplineComponent>(RoadActor);
-		if (!SplineComp) continue;
+		if (!SplineComp)
+		{
+			RoadActor->Destroy();
+			continue;
+		}
 
 		SplineComp->SetupAttachment(Root);
 		SplineComp->RegisterComponent();
@@ -960,7 +832,10 @@ void AWorldGenerator::Generate()
 			for (int32 i = 0; i < SplineComp->GetNumberOfSplinePoints() - 1; ++i)
 			{
 				USplineMeshComponent* SplineMesh = NewObject<USplineMeshComponent>(RoadActor);
-				if (!SplineMesh) continue;
+				if (!SplineMesh)
+				{
+					continue;
+				}
 
 				SplineMesh->SetStaticMesh(MeshToUse);
 				SplineMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -980,13 +855,16 @@ void AWorldGenerator::Generate()
 		}
 
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
-		Meta->SourceId = R.SourceId;
-		Meta->Tags = R.Tags;
-		Meta->FeatureType = EFeatureType::Road;
-		Meta->BoundsMinMeters = Min;
-		Meta->BoundsMaxMeters = Max;
-		Meta->RegisterComponent();
-		RoadActor->AddInstanceComponent(Meta);
+		if (Meta)
+		{
+			Meta->SourceId = R.SourceId;
+			Meta->Tags = R.Tags;
+			Meta->FeatureType = EFeatureType::Road;
+			Meta->BoundsMinMeters = Min;
+			Meta->BoundsMaxMeters = Max;
+			Meta->RegisterComponent();
+			RoadActor->AddInstanceComponent(Meta);
+		}
 
 		const FString RoadLabel = GetFeatureDisplayName(
 			R.Tags,
@@ -997,12 +875,15 @@ void AWorldGenerator::Generate()
 
 		SpawnedActors.Add(RoadActor);
 		AddActorToChunks(RoadActor, Min, Max);
+
+		// Starts hidden; Tick reveals relevant chunks
 		RoadActor->SetActorHiddenInGame(true);
 		RoadActor->SetActorEnableCollision(false);
 	}
 
 	BuildAvailableFilters();
 }
+
 
 
 
