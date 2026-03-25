@@ -1,67 +1,73 @@
+#include "Features/FeatureBuilder.h"
 #include "Coreminimal.h" /*Given by unreal; defines core types and unreal containers*/
 #include "UObject/NoExportTypes.h"
 #include "Features/FeatureTypes.h"
 #include "OSM/OSMTypes.h"
 #include "Geo/GeoProjection.h"
-#include "Features/FeatureBuilder.h"
 
-using namespace std;
-
-void UFeatureBuilder::BuildFeatures(TMap<int64, FOSMNode>& Nodes,
-    TArray<FOSMWay>& Way,
+// Forward declarations for file-local helpers
+static void AddBuilding(
     TArray<FBuildingFeature>& Buildings,
-    TArray<FRoadFeature>& Roads) 
+    const TMap<int64, FOSMNode>& Nodes,
+    const FOSMWay& BuildingWay);
+
+static void AddRoad(
+    TArray<FRoadFeature>& Roads,
+    const TMap<int64, FOSMNode>& Nodes,
+    const FOSMWay& RoadWay);
+
+void UFeatureBuilder::BuildFeatures(
+    const TMap<int64, FOSMNode>& Nodes,
+    const TArray<FOSMWay>& Ways,
+    TArray<FBuildingFeature>& Buildings,
+    TArray<FRoadFeature>& Roads)
 {
-
-    for (auto way : Way) {
-
-        for (auto tag : way.Tags) {
-
-            if (tag.Key == "highway") {
-
-                AddRoad(Roads, Nodes, way);
+    for (const FOSMWay& Way : Ways)
+    {
+        for (const TPair<FString, FString>& Tag : Way.Tags)
+        {
+            if (Tag.Key == TEXT("highway"))
+            {
+                AddRoad(Roads, Nodes, Way);
                 break;
-
             }
-
-            else if (tag.Key == "building") {
-
-                AddBuilding(Buildings, Nodes, way);
+            else if (Tag.Key == TEXT("building"))
+            {
+                AddBuilding(Buildings, Nodes, Way);
                 break;
-
             }
-
         }
+    }
+}
 
+static void AddBuilding(
+    TArray<FBuildingFeature>& Buildings,
+    const TMap<int64, FOSMNode>& Nodes,
+    const FOSMWay& BuildingWay)
+{
+    FBuildingFeature NewBuilding;
+    NewBuilding.SourceId = BuildingWay.Id;
+    NewBuilding.Tags = BuildingWay.Tags;
+    NewBuilding.Footprint = UGeoProjection::Project(BuildingWay.NodeIds, Nodes);
+
+    // Ensure closed polygon if data is not already closed
+    if (NewBuilding.Footprint.Num() > 0 &&
+        NewBuilding.Footprint[0] != NewBuilding.Footprint.Last())
+    {
+        NewBuilding.Footprint.Add(NewBuilding.Footprint[0]);
     }
 
+    Buildings.Add(NewBuilding);
 }
 
-void AddBuilding(TArray<FBuildingFeature>& Buildings,
-                TMap<int64, FOSMNode>& Nodes,
-                FOSMWay Building) 
+static void AddRoad(
+    TArray<FRoadFeature>& Roads,
+    const TMap<int64, FOSMNode>& Nodes,
+    const FOSMWay& RoadWay)
 {
-
-    FBuildingFeature newBuilding;
-    newBuilding.SourceId = Building.Id;
-    newBuilding.Tags = Building.Tags;
-    TArray<FVector2D> Coordinates = UGeoProjection::Project(Building.NodeIds, Nodes);
-    
-    newBuilding.Footprint.Emplace(*max_element(Coordinates.begin(), Coordinates.end()), *min_element(Coordinates.begin(), Coordinates.end()));
-
-    Buildings.Emplace(newBuilding);
-
-}
-
-void AddRoad(TArray<FRoadFeature>& Roads,
-    TMap<int64, FOSMNode>& Nodes,
-    FOSMWay Road)
-{
-
-    FRoadFeature newRoad;
-    newRoad.SourceId = Road.Id;
-    newRoad.Tags = Road.Tags;
-    newRoad.Centerline = UGeoProjection::Project(Road.NodeIds, Nodes);
-    Roads.Emplace(newRoad);
-
+    FRoadFeature NewRoad;
+    NewRoad.SourceId = RoadWay.Id;
+    NewRoad.Tags = RoadWay.Tags;
+    NewRoad.Centerline = UGeoProjection::Project(RoadWay.NodeIds, Nodes);
+    Roads.Add(NewRoad);
 }
