@@ -571,6 +571,19 @@ void AWorldGenerator::Generate()
 }
 
 
+static float GetSignedArea2D(const TArray<FVector2D>& Footprint, int32 End)
+{
+	float Area = 0.f;
+
+	for (int32 i = 0; i < End; ++i)
+	{
+		const int32 Next = (i + 1) % End;
+		Area += (Footprint[i].X * Footprint[Next].Y) - (Footprint[Next].X * Footprint[i].Y);
+	}
+
+	return Area * 0.5f;
+}
+
 static bool BuildExtrudedFootprintMesh(
 	UProceduralMeshComponent* ProcMesh,
 	const TArray<FVector2D>& Footprint,
@@ -594,6 +607,8 @@ static bool BuildExtrudedFootprintMesh(
 	}
 
 	const float HeightCm = HeightM * 100.f;
+	const int32 TopOffset = End;
+	const bool bIsCCW = GetSignedArea2D(Footprint, End) > 0.f;
 
 	TArray<FVector> Vertices;
 	TArray<int32> Triangles;
@@ -616,21 +631,38 @@ static bool BuildExtrudedFootprintMesh(
 		Vertices.Add(FVector(Footprint[i].X * 100.f, Footprint[i].Y * 100.f, HeightCm));
 	}
 
-	// Bottom face (fan)
+	// Bottom face
 	for (int32 i = 1; i < End - 1; ++i)
 	{
-		Triangles.Add(0);
-		Triangles.Add(i + 1);
-		Triangles.Add(i);
+		if (bIsCCW)
+		{
+			Triangles.Add(0);
+			Triangles.Add(i + 1);
+			Triangles.Add(i);
+		}
+		else
+		{
+			Triangles.Add(0);
+			Triangles.Add(i);
+			Triangles.Add(i + 1);
+		}
 	}
 
-	// Top face (fan, reversed winding)
-	const int32 TopOffset = End;
+	// Top face
 	for (int32 i = 1; i < End - 1; ++i)
 	{
-		Triangles.Add(TopOffset);
-		Triangles.Add(TopOffset + i);
-		Triangles.Add(TopOffset + i + 1);
+		if (bIsCCW)
+		{
+			Triangles.Add(TopOffset);
+			Triangles.Add(TopOffset + i + 1);
+			Triangles.Add(TopOffset + i);
+		}
+		else
+		{
+			Triangles.Add(TopOffset);
+			Triangles.Add(TopOffset + i);
+			Triangles.Add(TopOffset + i + 1);
+		}
 	}
 
 	// Walls
@@ -643,16 +675,29 @@ static bool BuildExtrudedFootprintMesh(
 		const int32 TopA = TopOffset + i;
 		const int32 TopB = TopOffset + Next;
 
-		Triangles.Add(BottomA);
-		Triangles.Add(TopA);
-		Triangles.Add(TopB);
+		if (bIsCCW)
+		{
+			Triangles.Add(BottomA);
+			Triangles.Add(TopA);
+			Triangles.Add(TopB);
 
-		Triangles.Add(BottomA);
-		Triangles.Add(TopB);
-		Triangles.Add(BottomB);
+			Triangles.Add(BottomA);
+			Triangles.Add(TopB);
+			Triangles.Add(BottomB);
+		}
+		else
+		{
+			Triangles.Add(BottomA);
+			Triangles.Add(TopB);
+			Triangles.Add(TopA);
+
+			Triangles.Add(BottomA);
+			Triangles.Add(BottomB);
+			Triangles.Add(TopB);
+		}
 	}
 
-	Normals.Init(FVector::UpVector, Vertices.Num());
+	Normals.Init(FVector::ZeroVector, Vertices.Num());
 	UVs.Init(FVector2D::ZeroVector, Vertices.Num());
 	Colors.Init(FColor::White, Vertices.Num());
 	Tangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), Vertices.Num());
@@ -699,7 +744,7 @@ void AWorldGenerator::GenerateFromFeatures(
 		FVector2D Min, Max;
 		GetFootprintScale2D(B.Footprint, Min, Max);
 
-		const float HeightM = FMath::Max(0.5f, B.HeightMeters);
+		const float HeightM = B.HeightMeters;
 
 		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(
 			AActor::StaticClass(),

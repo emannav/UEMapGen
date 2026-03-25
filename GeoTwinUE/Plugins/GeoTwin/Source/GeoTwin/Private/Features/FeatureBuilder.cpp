@@ -40,6 +40,50 @@ void UFeatureBuilder::BuildFeatures(
     }
 }
 
+// Helper method to extract building heights as a tangible result
+static bool TryParseMeters(const FString& Text, float& OutMeters)
+{
+    FString Clean = Text;
+    Clean.TrimStartAndEndInline();
+    Clean = Clean.Replace(TEXT("m"), TEXT(""), ESearchCase::IgnoreCase);
+    Clean = Clean.Replace(TEXT("meters"), TEXT(""), ESearchCase::IgnoreCase);
+    Clean = Clean.Replace(TEXT("meter"), TEXT(""), ESearchCase::IgnoreCase);
+    Clean.TrimStartAndEndInline();
+
+    if (Clean.IsEmpty())
+    {
+        return false;
+    }
+
+    OutMeters = FCString::Atof(*Clean);
+    return OutMeters > 0.f;
+}
+
+// Actually make the building height usable data in generation
+static float ResolveBuildingHeightMeters(const TMap<FString, FString>& Tags)
+{
+    float HeightMeters = 0.f;
+
+    if (const FString* HeightTag = Tags.Find(TEXT("height")))
+    {
+        if (TryParseMeters(*HeightTag, HeightMeters))
+        {
+            return HeightMeters;
+        }
+    }
+
+    if (const FString* LevelsTag = Tags.Find(TEXT("building:levels")))
+    {
+        float Levels = 0.f;
+        if (TryParseMeters(*LevelsTag, Levels) && Levels > 0.f)
+        {
+            return Levels * 3.0f;
+        }
+    }
+
+    return 8.0f;
+}
+
 static void AddBuilding(
     TArray<FBuildingFeature>& Buildings,
     const TMap<int64, FOSMNode>& Nodes,
@@ -49,8 +93,8 @@ static void AddBuilding(
     NewBuilding.SourceId = BuildingWay.Id;
     NewBuilding.Tags = BuildingWay.Tags;
     NewBuilding.Footprint = UGeoProjection::Project(BuildingWay.NodeIds, Nodes);
+    NewBuilding.HeightMeters = ResolveBuildingHeightMeters(NewBuilding.Tags);
 
-    // Ensure closed polygon if data is not already closed
     if (NewBuilding.Footprint.Num() > 0 &&
         NewBuilding.Footprint[0] != NewBuilding.Footprint.Last())
     {
