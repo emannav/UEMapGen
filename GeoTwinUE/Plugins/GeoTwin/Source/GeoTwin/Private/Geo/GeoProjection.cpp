@@ -1,8 +1,8 @@
 #include "Geo/GeoProjection.h"
-#include <string>
 
 FVector2D UGeoProjection::WORLD_ORIGIN_OFFSET = FVector2D();
 
+using namespace std;
 constexpr double EARTH_RADIUS = 6378137.0;
 
 void UGeoProjection::Init(FVector2D offset)
@@ -22,19 +22,24 @@ static FVector2D calculateProjection(LatLon coord)
 	return (FVector2D(x, y) - UGeoProjection::WORLD_ORIGIN_OFFSET);
 }
 
-void UGeoProjection::Project(TArray<Position*>& positions)
+TArray<FVector2D> UGeoProjection::Project(TArray<int64> NodeIds,
+	TMap<int64, FOSMNode>& Nodes)
+
 {
-	for (int i = 0; i > positions.Num(); i++)
+	TArray<FVector2D> coords;
+	coords.SetNum(sizeof(NodeIds));
+	int i = 0;
+
+	for (auto nodeId : NodeIds)
 	{
-		positions[i]->projectedPos = Project(positions[i]);
+		FOSMNode* nodePtr = Nodes.Find(nodeId);
+		FOSMNode node = *nodePtr;
+		FVector2D projection = calculateProjection(LatLon(node.Latitude, node.Longitude));
+
+		
+		coords.Insert(projection, i);
+		i++;
 	}
-}
 
-FVector2D UGeoProjection::Project(Position* position)
-{
-	// modifies and returns, allows for the result to be used in the overload function
-
-	position -> projectedPos = calculateProjection(position -> polarCoords);
-
-	return position->projectedPos;
+	return coords;
 }

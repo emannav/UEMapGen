@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "OSM/OSMTypes.h"
 
 struct LatLon 
 {
@@ -8,19 +9,12 @@ struct LatLon
 	double Longitude;
 };
 
-struct Position
-{
-	LatLon polarCoords;
-	FVector2D projectedPos;
-};
-
 class GEOTWIN_API UGeoProjection
 {
 
 public:
 	static void Init(FVector2D offset = FVector2D(0.0f, 0.0f));
-	static void Project(TArray<Position*>& pos);
-	static FVector2D Project(Position* pos);
+	static TArray<FVector2D> Project(TArray<int64> NodeIds, TMap<int64, FOSMNode>& Nodes);
 	inline static void SetWorldOrigin(FVector2D origin) 
 	{ 
 		UGeoProjection::WORLD_ORIGIN_OFFSET = origin; 
