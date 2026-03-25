@@ -8,6 +8,8 @@
 // Needed for highlight material effect
 #include "Materials/MaterialInterface.h"
 
+#include "Features/FeatureTypes.h"
+
 #include "WorldGenerator.generated.h"
 
 
@@ -51,10 +53,10 @@ public:
 
     /** Temporary hook for testing generation flow. */
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
-    void Generate();
+    void GenerateTest();
 
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "World Generation")
-    void ClearGenerated();
+    void ClearGeneratedTest();
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<AActor>> SpawnedActors;
@@ -176,4 +178,8 @@ public:
 
     UFUNCTION(CallInEditor, Category = "Parse")
     void ParseOSM();
+
+    // Stores the true parse features (not test data anymore)
+    TArray<FBuildingFeature> ParsedBuildings;
+    TArray<FRoadFeature> ParsedRoads;
 };
