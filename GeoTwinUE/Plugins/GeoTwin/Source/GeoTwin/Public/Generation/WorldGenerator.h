@@ -169,7 +169,7 @@ public:
     UPROPERTY(EditAnywhere, Category = "Parse")
     FString FilePath;
 
-    UFUNCTION(CallInEditor, Category = "Parse")
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "Parse")
     void ParseOSM();
 
     // Stores the true parse features (not test data anymore)

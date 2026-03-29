@@ -472,6 +472,8 @@ static FVector2D LatLonToProjectedMeters(double Latitude, double Longitude)
 // Parses, and builds features for given OSM data file
 void AWorldGenerator::ParseOSM()
 {
+	UE_LOG(LogTemp, Warning, TEXT("Parsing"));
+
 	TMap<int64, FOSMNode> Nodes;
 	TArray<FOSMWay> Ways;
 	FString Error;
