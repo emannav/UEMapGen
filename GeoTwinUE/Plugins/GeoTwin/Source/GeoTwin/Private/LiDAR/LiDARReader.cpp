@@ -114,4 +114,5 @@ bool FLiDARReader::SampleDatasetAtProjectedCoordinate(void* DatasetPtr, double X
 
     OutHeight = Value;
     return true;
+
 }
