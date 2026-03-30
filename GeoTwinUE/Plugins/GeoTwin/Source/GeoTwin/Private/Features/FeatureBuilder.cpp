@@ -92,13 +92,22 @@ static void AddBuilding(
     FBuildingFeature NewBuilding;
     NewBuilding.SourceId = BuildingWay.Id;
     NewBuilding.Tags = BuildingWay.Tags;
-    NewBuilding.Footprint = UGeoProjection::Project(BuildingWay.NodeIds, Nodes);
+    NewBuilding.Footprint = UGeoProjection::Project(BuildingWay.NodeIds, Nodes); // Unreal
+    NewBuilding.GeoFootprint = UGeoProjection::ProjectUnshifted(BuildingWay.NodeIds, Nodes); // LiDAR
     NewBuilding.HeightMeters = ResolveBuildingHeightMeters(NewBuilding.Tags);
 
+    // Unreal generation
     if (NewBuilding.Footprint.Num() > 0 &&
         NewBuilding.Footprint[0] != NewBuilding.Footprint.Last())
     {
         NewBuilding.Footprint.Add(NewBuilding.Footprint[0]);
+    }
+
+    // LiDAR sampling
+    if (NewBuilding.GeoFootprint.Num() > 0 &&
+        NewBuilding.GeoFootprint[0] != NewBuilding.GeoFootprint.Last())
+    {
+        NewBuilding.GeoFootprint.Add(NewBuilding.GeoFootprint[0]);
     }
 
     Buildings.Add(NewBuilding);

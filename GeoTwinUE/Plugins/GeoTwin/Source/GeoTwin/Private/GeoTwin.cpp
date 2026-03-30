@@ -1,20 +1,29 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #include "GeoTwin.h"
+#include "UnrealGDAL.h"
+#include "Modules/ModuleManager.h"
 
 #define LOCTEXT_NAMESPACE "FGeoTwinModule"
 
 void FGeoTwinModule::StartupModule()
 {
-	// This code will execute after your module is loaded into memory; the exact timing is specified in the .uplugin file per-module
+	FUnrealGDALModule* UnrealGDAL =
+		FModuleManager::Get().LoadModulePtr<FUnrealGDALModule>("UnrealGDAL");
+
+	if (!UnrealGDAL)
+	{
+		UE_LOG(LogTemp, Error, TEXT("GeoTwin: Failed to load UnrealGDAL module"));
+		return;
+	}
+
+	UnrealGDAL->InitGDAL();
+
+	UE_LOG(LogTemp, Log, TEXT("GeoTwin: GDAL initialised"));
 }
 
 void FGeoTwinModule::ShutdownModule()
 {
-	// This function may be called during shutdown to clean up your module.  For modules that support dynamic reloading,
-	// we call this function before unloading the module.
 }
 
 #undef LOCTEXT_NAMESPACE
-	
+
 IMPLEMENT_MODULE(FGeoTwinModule, GeoTwin)

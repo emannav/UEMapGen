@@ -9,6 +9,7 @@
 #include "Materials/MaterialInterface.h"
 
 #include "Features/FeatureTypes.h"
+#include "LiDAR/LiDARReader.h"
 
 #include "WorldGenerator.generated.h"
 
@@ -41,7 +42,6 @@ struct FTagValueList
     UPROPERTY(VisibleAnywhere)
     TArray<FString> Values;
 };
-
 
 UCLASS()
 class GEOTWIN_API AWorldGenerator : public AActor
@@ -183,4 +183,13 @@ public:
     void ClearGenerated();
 
     void GenerateFromFeatures(const TArray<FBuildingFeature>& Buildings, const TArray<FRoadFeature>& Roads);
+
+    // Stateful way to resample DTM and DSM files without 'bleeding' memory
+    TUniquePtr<FLiDARReader> LiDAR;
+
+    UPROPERTY(EditAnywhere, Category = "LiDAR")
+    FString DSMPath;
+
+    UPROPERTY(EditAnywhere, Category = "LiDAR")
+    FString DTMPath;
 };

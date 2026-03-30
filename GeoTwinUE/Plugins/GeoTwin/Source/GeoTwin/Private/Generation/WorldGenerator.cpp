@@ -20,6 +20,7 @@
 #include "Features/FeatureBuilder.h"
 #include "Geo/GeoProjection.h"
 #include "ProceduralMeshComponent.h"
+#include "LiDAR/LiDARReader.h"
 
 // The constructor for the class
 AWorldGenerator::AWorldGenerator()
@@ -519,6 +520,27 @@ void AWorldGenerator::ParseOSM()
 	UE_LOG(LogTemp, Warning, TEXT("Built features: %d Buildings, %d Roads"),
 		ParsedBuildings.Num(),
 		ParsedRoads.Num());
+
+	UE_LOG(LogTemp, Error, TEXT("DEBUG: after BuildFeatures"));
+	UE_LOG(LogTemp, Error, TEXT("DEBUG: ParsedBuildings = %d"), ParsedBuildings.Num());
+
+	if (ParsedBuildings.Num() > 0)
+	{
+		const FBuildingFeature& FirstBuilding = ParsedBuildings[0];
+
+		UE_LOG(LogTemp, Error, TEXT("DEBUG: Footprint count = %d"), FirstBuilding.Footprint.Num());
+		UE_LOG(LogTemp, Error, TEXT("DEBUG: GeoFootprint count = %d"), FirstBuilding.GeoFootprint.Num());
+
+		if (FirstBuilding.Footprint.Num() > 0)
+		{
+			UE_LOG(LogTemp, Error, TEXT("DEBUG Local: %s"), *FirstBuilding.Footprint[0].ToString());
+		}
+
+		if (FirstBuilding.GeoFootprint.Num() > 0)
+		{
+			UE_LOG(LogTemp, Error, TEXT("DEBUG Geo: %s"), *FirstBuilding.GeoFootprint[0].ToString());
+		}
+	}
 }
 
 // Variants of the mock generation stuff for the real data
@@ -550,6 +572,21 @@ void AWorldGenerator::Generate()
 	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
 
 	ClearGenerated();
+
+	if (!LiDAR && !DSMPath.IsEmpty() && !DTMPath.IsEmpty())
+	{
+		LiDAR = MakeUnique<FLiDARReader>();
+
+		if (!LiDAR->Load(DSMPath, DTMPath))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Failed to load LiDAR data; resorting to feature heights"));
+			LiDAR.Reset();
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: LiDAR loaded successfully"));
+		}
+	}
 
 	const bool bHasParsedFeatures = (ParsedBuildings.Num() > 0 || ParsedRoads.Num() > 0);
 
@@ -744,7 +781,19 @@ void AWorldGenerator::GenerateFromFeatures(
 		FVector2D Min, Max;
 		GetFootprintScale2D(B.Footprint, Min, Max);
 
-		const float HeightM = B.HeightMeters;
+		// Check for possible LiDAR heights
+		float HeightM = B.HeightMeters;
+
+		if (LiDAR && B.GeoFootprint.Num() > 0)
+		{
+			const FVector2D& SamplePoint = B.GeoFootprint[0];
+
+			float LiDARHeight = 0.0f;
+			if (LiDAR->GetHeightAtProjectedCoordinate(SamplePoint.X, SamplePoint.Y, LiDARHeight))
+			{
+				HeightM = LiDARHeight;
+			}
+		}
 
 		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(
 			AActor::StaticClass(),
