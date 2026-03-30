@@ -166,7 +166,7 @@ public:
     // Cache original materials to restore them later
     TMap<TObjectPtr<UMeshComponent>, TArray<TObjectPtr<UMaterialInterface>>> OriginalMaterials;
 
-    UPROPERTY(EditAnywhere, Category = "Parse")
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Parse")
     FString FilePath;
 
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "Parse")
