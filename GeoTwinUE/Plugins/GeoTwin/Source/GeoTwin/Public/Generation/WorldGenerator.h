@@ -122,19 +122,19 @@ public:
     TMap<FString, FTagValueList> AvailableFilters;
 
     // Active filter (empty key/value = no filter)
-    UPROPERTY(EditAnywhere, Category = "Filtering")
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Filtering")
     FString ActiveFilterKey;
 
-    UPROPERTY(EditAnywhere, Category = "Filtering")
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Filtering")
     FString ActiveFilterValue;
 
     UFUNCTION(CallInEditor, Category = "Filtering")
     void BuildAvailableFilters();
 
-    UFUNCTION(CallInEditor, Category = "Filtering")
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "Filtering")
     void ApplyFilter();
 
-    UFUNCTION(CallInEditor, Category = "Filtering")
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "Filtering")
     void ClearFilter();
 
     bool ActorMatchesActiveFilter(AActor* Actor) const;
