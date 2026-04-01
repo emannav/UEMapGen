@@ -456,20 +456,6 @@ void AWorldGenerator::ClearQueueHighlight()
 	UE_LOG(LogTemp, Warning, TEXT("Cleared queue highlight"));
 }
 
-// Helps convert actual world coords into unreal space. Makes it so parsed objects dont spawn millions of cm away
-static FVector2D LatLonToProjectedMeters(double Latitude, double Longitude)
-{
-	constexpr double EarthRadius = 6378137.0;
-
-	const double LatRad = Latitude * PI / 180.0;
-	const double LonRad = Longitude * PI / 180.0;
-
-	const double X = LonRad * EarthRadius;
-	const double Y = LatRad * EarthRadius;
-
-	return FVector2D(X, Y);
-}
-
 // Parses, and builds features for given OSM data file
 void AWorldGenerator::ParseOSM()
 {
@@ -506,8 +492,17 @@ void AWorldGenerator::ParseOSM()
 		const double CenterLat = (MinLat + MaxLat) * 0.5;
 		const double CenterLon = (MinLon + MaxLon) * 0.5;
 
-		const FVector2D OriginOffset = LatLonToProjectedMeters(CenterLat, CenterLon);
-		UGeoProjection::Init(OriginOffset);
+		// Calculates origin offset based on UTM
+		FVector2D OriginOffset;
+		if (UGeoProjection::ProjectLatLonUnshifted(CenterLat, CenterLon, OriginOffset))
+		{
+			UGeoProjection::Init(OriginOffset);
+			UE_LOG(LogTemp, Warning, TEXT("Set map origin offset to %s"), *OriginOffset.ToString());
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Failed to compute projected map origin"));
+		}
 
 		UE_LOG(LogTemp, Warning, TEXT("Set map origin offset to %s"), *OriginOffset.ToString());
 	}

@@ -111,3 +111,9 @@ TArray<FVector2D> UGeoProjection::ProjectUnshifted(
 
     return Coords;
 }
+
+// Simple method to calculate correct UTM world origin
+bool UGeoProjection::ProjectLatLonUnshifted(double Latitude, double Longitude, FVector2D& OutProjection)
+{
+    return CalculateProjectionUnshifted(LatLon{ Latitude, Longitude }, OutProjection);
+}

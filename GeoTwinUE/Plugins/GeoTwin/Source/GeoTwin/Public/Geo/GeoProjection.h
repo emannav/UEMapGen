@@ -25,6 +25,9 @@ public:
         UGeoProjection::WORLD_ORIGIN_OFFSET = Origin;
     }
 
+    // Method to calculate UTM world origins
+    static bool ProjectLatLonUnshifted(double Latitude, double Longitude, FVector2D& OutProjection);
+
 public:
     static FVector2D WORLD_ORIGIN_OFFSET;
 };
