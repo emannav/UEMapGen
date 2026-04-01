@@ -17,6 +17,10 @@
 			"TargetAllowList": [
 				"Editor"
 			]
+		},
+		{
+			"Name": "UnrealGDAL",
+			"Enabled": true
 		}
 	]
 }

@@ -20,6 +20,7 @@
 #include "Features/FeatureBuilder.h"
 #include "Geo/GeoProjection.h"
 #include "ProceduralMeshComponent.h"
+#include "LiDAR/LiDARReader.h"
 
 // The constructor for the class
 AWorldGenerator::AWorldGenerator()
@@ -100,6 +101,106 @@ static FIntPoint WorldToChunk(const FVector& WorldLocationCm, float ChunkSizeMet
 	const int32 Y = FMath::FloorToInt(WorldLocationCm.Y / ChunkSizeCm);
 
 	return FIntPoint(X, Y);
+}
+
+// Helper to get individual building centroids (gets location data)
+static FVector2D GetFeatureCentroid2D(const TArray<FVector2D>& Points)
+{
+	if (Points.Num() == 0)
+	{
+		return FVector2D::ZeroVector;
+	}
+
+	const int32 Count = Points.Num();
+	const int32 End = (Count > 1 && Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
+
+	if (End <= 0)
+	{
+		return FVector2D::ZeroVector;
+	}
+
+	FVector2D Sum(0.0f, 0.0f);
+	for (int32 i = 0; i < End; ++i)
+	{
+		Sum += Points[i];
+	}
+
+	return Sum / float(End);
+}
+
+// Applies a shift to the points of features; merely for presentation
+static void ShiftPoints(TArray<FVector2D>& Points, const FVector2D& Delta)
+{
+	for (FVector2D& P : Points)
+	{
+		P += Delta;
+	}
+}
+
+// The full method to recenter features to a more appropriate position in the Unreal world
+static void RecenterLocalFeaturesForSpawn(
+	TArray<FBuildingFeature>& Buildings,
+	TArray<FRoadFeature>& Roads,
+	float MaxNearestDistanceMeters)
+{
+	if (Buildings.Num() == 0)
+	{
+		return;
+	}
+
+	int32 NearestBuildingIndex = INDEX_NONE;
+	float NearestDistance = TNumericLimits<float>::Max();
+	FVector2D NearestCentroid = FVector2D::ZeroVector;
+
+	for (int32 i = 0; i < Buildings.Num(); ++i)
+	{
+		if (Buildings[i].Footprint.Num() < 3)
+		{
+			continue;
+		}
+
+		const FVector2D Centroid = GetFeatureCentroid2D(Buildings[i].Footprint);
+		const float Dist = Centroid.Size();
+
+		if (Dist < NearestDistance)
+		{
+			NearestDistance = Dist;
+			NearestBuildingIndex = i;
+			NearestCentroid = Centroid;
+		}
+	}
+
+	if (NearestBuildingIndex == INDEX_NONE)
+	{
+		return;
+	}
+
+	// Already close enough
+	if (NearestDistance <= MaxNearestDistanceMeters)
+	{
+		return;
+	}
+
+	FVector2D DesiredPosition = FVector2D::ZeroVector;
+
+	// Keep direction and reduce the radius to MaxNearestDistanceMeters
+	const FVector2D Dir = NearestCentroid.GetSafeNormal();
+	if (!Dir.IsNearlyZero())
+	{
+		DesiredPosition = Dir * MaxNearestDistanceMeters;
+	}
+
+	const FVector2D Delta = DesiredPosition - NearestCentroid;
+
+	for (FBuildingFeature& B : Buildings)
+	{
+		ShiftPoints(B.Footprint, Delta);
+	}
+
+	for (FRoadFeature& R : Roads)
+	{
+		ShiftPoints(R.Centerline, Delta);
+	}
 }
 
 /*
@@ -455,20 +556,6 @@ void AWorldGenerator::ClearQueueHighlight()
 	UE_LOG(LogTemp, Warning, TEXT("Cleared queue highlight"));
 }
 
-// Helps convert actual world coords into unreal space. Makes it so parsed objects dont spawn millions of cm away
-static FVector2D LatLonToProjectedMeters(double Latitude, double Longitude)
-{
-	constexpr double EarthRadius = 6378137.0;
-
-	const double LatRad = Latitude * PI / 180.0;
-	const double LonRad = Longitude * PI / 180.0;
-
-	const double X = LonRad * EarthRadius;
-	const double Y = LatRad * EarthRadius;
-
-	return FVector2D(X, Y);
-}
-
 // Parses, and builds features for given OSM data file
 void AWorldGenerator::ParseOSM()
 {
@@ -507,8 +594,17 @@ void AWorldGenerator::ParseOSM()
 		const double CenterLat = (MinLat + MaxLat) * 0.5;
 		const double CenterLon = (MinLon + MaxLon) * 0.5;
 
-		const FVector2D OriginOffset = LatLonToProjectedMeters(CenterLat, CenterLon);
-		UGeoProjection::Init(OriginOffset);
+		// Calculates origin offset based on UTM
+		FVector2D OriginOffset;
+		if (UGeoProjection::ProjectLatLonUnshifted(CenterLat, CenterLon, OriginOffset))
+		{
+			UGeoProjection::Init(OriginOffset);
+			UE_LOG(LogTemp, Warning, TEXT("Set map origin offset to %s"), *OriginOffset.ToString());
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Failed to compute projected map origin"));
+		}
 
 		UE_LOG(LogTemp, Warning, TEXT("Set map origin offset to %s"), *OriginOffset.ToString());
 	}
@@ -517,10 +613,33 @@ void AWorldGenerator::ParseOSM()
 	ParsedRoads.Empty();
 
 	UFeatureBuilder::BuildFeatures(Nodes, Ways, ParsedBuildings, ParsedRoads);
+	// Recenter features - sets nearest building to a max distance of 50.0f
+	RecenterLocalFeaturesForSpawn(ParsedBuildings, ParsedRoads, 50.0f);
 
 	UE_LOG(LogTemp, Warning, TEXT("Built features: %d Buildings, %d Roads"),
 		ParsedBuildings.Num(),
 		ParsedRoads.Num());
+
+	UE_LOG(LogTemp, Error, TEXT("DEBUG: after BuildFeatures"));
+	UE_LOG(LogTemp, Error, TEXT("DEBUG: ParsedBuildings = %d"), ParsedBuildings.Num());
+
+	if (ParsedBuildings.Num() > 0)
+	{
+		const FBuildingFeature& FirstBuilding = ParsedBuildings[0];
+
+		UE_LOG(LogTemp, Error, TEXT("DEBUG: Footprint count = %d"), FirstBuilding.Footprint.Num());
+		UE_LOG(LogTemp, Error, TEXT("DEBUG: GeoFootprint count = %d"), FirstBuilding.GeoFootprint.Num());
+
+		if (FirstBuilding.Footprint.Num() > 0)
+		{
+			UE_LOG(LogTemp, Error, TEXT("DEBUG Local: %s"), *FirstBuilding.Footprint[0].ToString());
+		}
+
+		if (FirstBuilding.GeoFootprint.Num() > 0)
+		{
+			UE_LOG(LogTemp, Error, TEXT("DEBUG Geo: %s"), *FirstBuilding.GeoFootprint[0].ToString());
+		}
+	}
 }
 
 // Variants of the mock generation stuff for the real data
@@ -552,6 +671,21 @@ void AWorldGenerator::Generate()
 	UE_LOG(LogTemp, Warning, TEXT("WorldGenerator::Generate called"));
 
 	ClearGenerated();
+
+	if (!LiDAR && !DSMPath.IsEmpty() && !DTMPath.IsEmpty())
+	{
+		LiDAR = MakeUnique<FLiDARReader>();
+
+		if (!LiDAR->Load(DSMPath, DTMPath))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: Failed to load LiDAR data; resorting to feature heights"));
+			LiDAR.Reset();
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("WorldGenerator: LiDAR loaded successfully"));
+		}
+	}
 
 	const bool bHasParsedFeatures = (ParsedBuildings.Num() > 0 || ParsedRoads.Num() > 0);
 
@@ -778,7 +912,19 @@ void AWorldGenerator::GenerateFromFeatures(
 		FVector2D Min, Max;
 		GetFootprintScale2D(B.Footprint, Min, Max);
 
-		const float HeightM = B.HeightMeters;
+		// Check for possible LiDAR heights
+		float HeightM = B.HeightMeters;
+
+		if (LiDAR && B.GeoFootprint.Num() > 0)
+		{
+			const FVector2D& SamplePoint = B.GeoFootprint[0];
+
+			float LiDARHeight = 0.0f;
+			if (LiDAR->GetHeightAtProjectedCoordinate(SamplePoint.X, SamplePoint.Y, LiDARHeight))
+			{
+				HeightM = LiDARHeight;
+			}
+		}
 
 		// Spawns a new actor at origin (transform applied through mesh data)
 		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(

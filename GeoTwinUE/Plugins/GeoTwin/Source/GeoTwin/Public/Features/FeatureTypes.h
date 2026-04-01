@@ -8,9 +8,10 @@
 struct FBuildingFeature
 {
     int64 SourceId;
-    TArray<FVector2D> Footprint;
+    TArray<FVector2D> Footprint; // shifted Unreal footprint
     float HeightMeters;
     TMap<FString, FString> Tags;
+    TArray<FVector2D> GeoFootprint; // Raw LiDAR footprint
 };
 
 /**

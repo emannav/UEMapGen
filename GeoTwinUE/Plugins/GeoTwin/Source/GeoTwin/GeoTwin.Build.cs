@@ -28,24 +28,26 @@ public class GeoTwin : ModuleRules
 				"Core",
                 "CoreUObject",
                 "ProceduralMeshComponent",
+				"GDAL",
+				"UnrealGDAL",
             }
 			);
-			
-		
-		PrivateDependencyModuleNames.AddRange(
+
+
+        PrivateDependencyModuleNames.AddRange(
 			new string[]
 			{
-				"CoreUObject",
 				"Core",
+				"CoreUObject",
 				"Engine",
 				"Slate",
 				"SlateCore",
-				// ... add private dependencies that you statically link with here ...	
+				"Projects",
 			}
-			);
-		
-		
-		DynamicallyLoadedModuleNames.AddRange(
+		);
+
+
+        DynamicallyLoadedModuleNames.AddRange(
 			new string[]
 			{
 				// ... add any modules that your module loads dynamically here ...

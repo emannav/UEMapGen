@@ -1,0 +1,3 @@
+[submodule "GeoTwinUE/Plugins/UnrealGDAL"]
+	path = GeoTwinUE/Plugins/UnrealGDAL
+	url = https://gitlab.cim.rhul.ac.uk/zeac037/lidarsupportmodule.git
