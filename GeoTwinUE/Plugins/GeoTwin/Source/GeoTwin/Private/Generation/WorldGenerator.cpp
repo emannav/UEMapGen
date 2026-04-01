@@ -607,17 +607,28 @@ void AWorldGenerator::Generate()
 	}
 }
 
-
+/* 
+* Uses the shoelace formula to get the signed area of a 2D polygon
+* Sign indicates winding direction:
+*	- positive = Counter clockwise
+*	- negative = Clockwise
+* Needed to determine correct triangle ordering for mesh generation
+*/
 static float GetSignedArea2D(const TArray<FVector2D>& Footprint, int32 End)
 {
 	float Area = 0.f;
 
+	// Iterates through each edge of the polygon
 	for (int32 i = 0; i < End; ++i)
 	{
+		// Wraps to the first point at the end to close the polygon
 		const int32 Next = (i + 1) % End;
+
+		// Shoelace formula
 		Area += (Footprint[i].X * Footprint[Next].Y) - (Footprint[Next].X * Footprint[i].Y);
 	}
 
+	// Final area is half of sum
 	return Area * 0.5f;
 }
 
@@ -626,17 +637,20 @@ static bool BuildExtrudedFootprintMesh(
 	const TArray<FVector2D>& Footprint,
 	float HeightM)
 {
+	// Needs a valid target component
 	if (!ProcMesh)
 	{
 		return false;
 	}
 
+	// Footprint MUST have enough points to form a closed polygon
 	const int32 Count = Footprint.Num();
 	if (Count < 4)
 	{
 		return false;
 	}
 
+	// Ignore final point if footprint closed by a duplicate first point
 	const int32 End = (Footprint[0] == Footprint[Count - 1]) ? (Count - 1) : Count;
 	if (End < 3)
 	{
@@ -644,9 +658,14 @@ static bool BuildExtrudedFootprintMesh(
 	}
 
 	const float HeightCm = HeightM * 100.f;
+
+	// Top vertices are stored after all bottom vertices
 	const int32 TopOffset = End;
+
+	// boolean is counter clock wise - determines winding direction
 	const bool bIsCCW = GetSignedArea2D(Footprint, End) > 0.f;
 
+	// Mesh components required for ProceduralMeshComponent
 	TArray<FVector> Vertices;
 	TArray<int32> Triangles;
 	TArray<FVector> Normals;
@@ -654,25 +673,30 @@ static bool BuildExtrudedFootprintMesh(
 	TArray<FProcMeshTangent> Tangents;
 	TArray<FColor> Colors;
 
+	// Reserves space for bottom & top polygon vertices
 	Vertices.Reserve(End * 2);
 
 	// Bottom vertices
 	for (int32 i = 0; i < End; ++i)
 	{
+		// Creates footprint at ground level z = 0
 		Vertices.Add(FVector(Footprint[i].X * 100.f, Footprint[i].Y * 100.f, 0.f));
 	}
 
 	// Top vertices
 	for (int32 i = 0; i < End; ++i)
 	{
+		// Duplicates footprint verticality at building height
 		Vertices.Add(FVector(Footprint[i].X * 100.f, Footprint[i].Y * 100.f, HeightCm));
 	}
 
 	// Bottom face
+	// Builds floor via triangles at vertex 0
 	for (int32 i = 1; i < End - 1; ++i)
 	{
 		if (bIsCCW)
 		{
+			// Reverses order so foor flaces the correct direction
 			Triangles.Add(0);
 			Triangles.Add(i + 1);
 			Triangles.Add(i);
@@ -686,6 +710,7 @@ static bool BuildExtrudedFootprintMesh(
 	}
 
 	// Top face
+	// Builds roof via a second triangle
 	for (int32 i = 1; i < End - 1; ++i)
 	{
 		if (bIsCCW)
@@ -703,6 +728,8 @@ static bool BuildExtrudedFootprintMesh(
 	}
 
 	// Walls
+	// For each footprint edge, create a quad bottom/top vertices
+	// Each quad is split into two triangles
 	for (int32 i = 0; i < End; ++i)
 	{
 		const int32 Next = (i + 1) % End;
@@ -734,11 +761,13 @@ static bool BuildExtrudedFootprintMesh(
 		}
 	}
 
+	// Remaining mesh buffers filled with default values
 	Normals.Init(FVector::ZeroVector, Vertices.Num());
 	UVs.Init(FVector2D::ZeroVector, Vertices.Num());
 	Colors.Init(FColor::White, Vertices.Num());
 	Tangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), Vertices.Num());
 
+	// Pushes mesh data to Unreal and enables collision
 	ProcMesh->CreateMeshSection(
 		0,
 		Vertices,
@@ -763,6 +792,7 @@ void AWorldGenerator::GenerateFromFeatures(
 	LoadedChunks.Empty();
 	CurrentPlayerChunk = FIntPoint(INT32_MAX, INT32_MAX);
 
+	// Fallback mesh (currently for roads if no mesh assigned)
 	if (!CubeMesh)
 	{
 		UE_LOG(LogTemp, Error, TEXT("WorldGenerator: Cube mesh not loaded"));
@@ -772,12 +802,14 @@ void AWorldGenerator::GenerateFromFeatures(
 	// Building generation
 	for (const FBuildingFeature& B : Buildings)
 	{
+		// Validate footprint (needs to be at least a triangle + a closing point)
 		if (B.Footprint.Num() < 4)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Skipping building %lld: invalid footprint"), B.SourceId);
 			continue;
 		}
 
+		// Get axis aligned bounds (needed for the chunk system)
 		FVector2D Min, Max;
 		GetFootprintScale2D(B.Footprint, Min, Max);
 
@@ -795,16 +827,19 @@ void AWorldGenerator::GenerateFromFeatures(
 			}
 		}
 
+		// Spawns a new actor at origin (transform applied through mesh data)
 		AActor* BuildingActor = GetWorld()->SpawnActor<AActor>(
 			AActor::StaticClass(),
 			FVector::ZeroVector,
 			FRotator::ZeroRotator
 		);
+
 		if (!BuildingActor)
 		{
 			continue;
 		}
 
+		// Assigns a procedural mesh component - needed for custom geometry
 		UProceduralMeshComponent* ProcMesh = NewObject<UProceduralMeshComponent>(BuildingActor);
 		if (!ProcMesh)
 		{
@@ -812,16 +847,19 @@ void AWorldGenerator::GenerateFromFeatures(
 			continue;
 		}
 
+		// Set as root so transform comes from mesh
 		BuildingActor->SetRootComponent(ProcMesh);
 		ProcMesh->RegisterComponent();
 		BuildingActor->AddInstanceComponent(ProcMesh);
 
+		// Builds the extruded mesh from footprint
 		if (!BuildExtrudedFootprintMesh(ProcMesh, B.Footprint, HeightM))
 		{
 			BuildingActor->Destroy();
 			continue;
 		}
 
+		// Attach metadata
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(BuildingActor);
 		if (Meta)
 		{
@@ -834,6 +872,7 @@ void AWorldGenerator::GenerateFromFeatures(
 			BuildingActor->AddInstanceComponent(Meta);
 		}
 
+		// Assigns readable label - uses OSM tag if applicable
 		const FString BuildingLabel = GetFeatureDisplayName(
 			B.Tags,
 			TEXT("Building"),
@@ -841,8 +880,10 @@ void AWorldGenerator::GenerateFromFeatures(
 		);
 		BuildingActor->SetActorLabel(BuildingLabel);
 
-		SpawnedActors.Add(BuildingActor);
-		AddActorToChunks(BuildingActor, Min, Max);
+		SpawnedActors.Add(BuildingActor); // Tracks actor in an array
+		AddActorToChunks(BuildingActor, Min, Max); // Adds actor to chunk system
+
+		// Starts hidden - chunk system controls visibility thereafter
 		BuildingActor->SetActorHiddenInGame(true);
 		BuildingActor->SetActorEnableCollision(false);
 	}
@@ -850,11 +891,13 @@ void AWorldGenerator::GenerateFromFeatures(
 	// Road generation
 	for (const FRoadFeature& R : Roads)
 	{
+		// NEEDS at least 2 points to be considered a valid road
 		if (R.Centerline.Num() < 2)
 		{
 			continue;
 		}
 
+		// Get bounds for chunk assignment
 		FVector2D Min(FLT_MAX, FLT_MAX);
 		FVector2D Max(-FLT_MAX, -FLT_MAX);
 
@@ -866,6 +909,7 @@ void AWorldGenerator::GenerateFromFeatures(
 			Max.Y = FMath::Max(Max.Y, P.Y);
 		}
 
+		// Debug visualisation
 		if (bDrawRoadDebug)
 		{
 			for (int32 i = 0; i < R.Centerline.Num() - 1; ++i)
@@ -877,6 +921,7 @@ void AWorldGenerator::GenerateFromFeatures(
 			}
 		}
 
+		// Spawns road actor
 		AActor* RoadActor = GetWorld()->SpawnActor<AActor>(
 			AActor::StaticClass(),
 			FVector::ZeroVector,
@@ -887,6 +932,7 @@ void AWorldGenerator::GenerateFromFeatures(
 			continue;
 		}
 
+		// Root component needed for splines
 		USceneComponent* Root = NewObject<USceneComponent>(RoadActor);
 		if (!Root)
 		{
@@ -899,6 +945,7 @@ void AWorldGenerator::GenerateFromFeatures(
 		RoadActor->AddInstanceComponent(Root);
 		RoadActor->SetActorLocation(FVector::ZeroVector);
 
+		// Spline component creation - represents road curves
 		USplineComponent* SplineComp = NewObject<USplineComponent>(RoadActor);
 		if (!SplineComp)
 		{
@@ -910,6 +957,7 @@ void AWorldGenerator::GenerateFromFeatures(
 		SplineComp->RegisterComponent();
 		RoadActor->AddInstanceComponent(SplineComp);
 
+		// Adds spline points from centerline data (converts meters to cm)
 		for (const FVector2D& P : R.Centerline)
 		{
 			const FVector LocalPoint(P.X * 100.f, P.Y * 100.f, RoadZOffsetCm);
@@ -917,12 +965,14 @@ void AWorldGenerator::GenerateFromFeatures(
 		}
 		SplineComp->UpdateSpline();
 
+		// Selects the mesh for spline rendering (failsafe is a cube mesh)
 		UStaticMesh* MeshToUse = RoadMesh ? RoadMesh : CubeMesh;
 		if (MeshToUse)
 		{
 			const float WidthCm = FMath::Max(10.f, R.WidthMeters * 100.f);
 			const float ThicknessCm = FMath::Max(1.f, RoadThicknessMeters * 100.f);
 
+			// Creates spline mesh segments between points
 			for (int32 i = 0; i < SplineComp->GetNumberOfSplinePoints() - 1; ++i)
 			{
 				USplineMeshComponent* SplineMesh = NewObject<USplineMeshComponent>(RoadActor);
@@ -940,6 +990,8 @@ void AWorldGenerator::GenerateFromFeatures(
 				SplineComp->GetLocationAndTangentAtSplinePoint(i + 1, EndPos, EndTangent, ESplineCoordinateSpace::Local);
 
 				SplineMesh->SetStartAndEnd(StartPos, StartTangent, EndPos, EndTangent);
+
+				// Scales the mesh to match road width/thickness
 				SplineMesh->SetStartScale(FVector2D(WidthCm / 100.f, ThicknessCm / 100.f));
 				SplineMesh->SetEndScale(FVector2D(WidthCm / 100.f, ThicknessCm / 100.f));
 
@@ -948,6 +1000,7 @@ void AWorldGenerator::GenerateFromFeatures(
 			}
 		}
 
+		// Attach metadata
 		UFeatureMetadataComponent* Meta = NewObject<UFeatureMetadataComponent>(RoadActor);
 		if (Meta)
 		{
@@ -960,6 +1013,7 @@ void AWorldGenerator::GenerateFromFeatures(
 			RoadActor->AddInstanceComponent(Meta);
 		}
 
+		// Assign readable label
 		const FString RoadLabel = GetFeatureDisplayName(
 			R.Tags,
 			TEXT("Road"),
@@ -975,6 +1029,7 @@ void AWorldGenerator::GenerateFromFeatures(
 		RoadActor->SetActorEnableCollision(false);
 	}
 
+	// Builds filter options for generated metadata tags
 	BuildAvailableFilters();
 }
 
