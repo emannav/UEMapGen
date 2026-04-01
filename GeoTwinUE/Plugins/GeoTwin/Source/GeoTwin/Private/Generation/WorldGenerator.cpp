@@ -138,10 +138,12 @@ static void ShiftPoints(TArray<FVector2D>& Points, const FVector2D& Delta)
 }
 
 // The full method to recenter features to a more appropriate position in the Unreal world
+// Recenters based around the player's x and y coords
 static void RecenterLocalFeaturesForSpawn(
 	TArray<FBuildingFeature>& Buildings,
 	TArray<FRoadFeature>& Roads,
-	float MaxNearestDistanceMeters)
+	float MaxNearestDistanceMeters,
+	const FVector2D& TargetCenterMeters)
 {
 	if (Buildings.Num() == 0)
 	{
@@ -181,13 +183,13 @@ static void RecenterLocalFeaturesForSpawn(
 		return;
 	}
 
-	FVector2D DesiredPosition = FVector2D::ZeroVector;
+	FVector2D DesiredPosition = TargetCenterMeters;
 
 	// Keep direction and reduce the radius to MaxNearestDistanceMeters
-	const FVector2D Dir = NearestCentroid.GetSafeNormal();
+	const FVector2D Dir = (NearestCentroid - TargetCenterMeters).GetSafeNormal();
 	if (!Dir.IsNearlyZero())
 	{
-		DesiredPosition = Dir * MaxNearestDistanceMeters;
+		DesiredPosition = TargetCenterMeters + (Dir * MaxNearestDistanceMeters);
 	}
 
 	const FVector2D Delta = DesiredPosition - NearestCentroid;
@@ -614,7 +616,27 @@ void AWorldGenerator::ParseOSM()
 
 	UFeatureBuilder::BuildFeatures(Nodes, Ways, ParsedBuildings, ParsedRoads);
 	// Recenter features - sets nearest building to a max distance of 50.0f
-	RecenterLocalFeaturesForSpawn(ParsedBuildings, ParsedRoads, 50.0f);
+	UWorld* World = GetWorld();
+	if (World)
+	{
+		APlayerController* PC = World->GetFirstPlayerController();
+		if (PC)
+		{
+			APawn* Pawn = PC->GetPawn();
+			if (Pawn)
+			{
+				const FVector PlayerLoc = Pawn->GetActorLocation();
+				const FVector2D PlayerMeters(PlayerLoc.X / 100.f, PlayerLoc.Y / 100.f);
+
+				RecenterLocalFeaturesForSpawn(
+					ParsedBuildings,
+					ParsedRoads,
+					50.0f,
+					PlayerMeters
+				);
+			}
+		}
+	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Built features: %d Buildings, %d Roads"),
 		ParsedBuildings.Num(),
@@ -1130,6 +1152,7 @@ void AWorldGenerator::GenerateFromFeatures(
 
 	// Builds filter options for generated metadata tags
 	BuildAvailableFilters();
+	UpdateLoadedChunks(CurrentPlayerChunk);
 }
 
 
