@@ -103,6 +103,106 @@ static FIntPoint WorldToChunk(const FVector& WorldLocationCm, float ChunkSizeMet
 	return FIntPoint(X, Y);
 }
 
+// Helper to get individual building centroids (gets location data)
+static FVector2D GetFeatureCentroid2D(const TArray<FVector2D>& Points)
+{
+	if (Points.Num() == 0)
+	{
+		return FVector2D::ZeroVector;
+	}
+
+	const int32 Count = Points.Num();
+	const int32 End = (Count > 1 && Points[0] == Points[Count - 1]) ? (Count - 1) : Count;
+
+	if (End <= 0)
+	{
+		return FVector2D::ZeroVector;
+	}
+
+	FVector2D Sum(0.0f, 0.0f);
+	for (int32 i = 0; i < End; ++i)
+	{
+		Sum += Points[i];
+	}
+
+	return Sum / float(End);
+}
+
+// Applies a shift to the points of features; merely for presentation
+static void ShiftPoints(TArray<FVector2D>& Points, const FVector2D& Delta)
+{
+	for (FVector2D& P : Points)
+	{
+		P += Delta;
+	}
+}
+
+// The full method to recenter features to a more appropriate position in the Unreal world
+static void RecenterLocalFeaturesForSpawn(
+	TArray<FBuildingFeature>& Buildings,
+	TArray<FRoadFeature>& Roads,
+	float MaxNearestDistanceMeters)
+{
+	if (Buildings.Num() == 0)
+	{
+		return;
+	}
+
+	int32 NearestBuildingIndex = INDEX_NONE;
+	float NearestDistance = TNumericLimits<float>::Max();
+	FVector2D NearestCentroid = FVector2D::ZeroVector;
+
+	for (int32 i = 0; i < Buildings.Num(); ++i)
+	{
+		if (Buildings[i].Footprint.Num() < 3)
+		{
+			continue;
+		}
+
+		const FVector2D Centroid = GetFeatureCentroid2D(Buildings[i].Footprint);
+		const float Dist = Centroid.Size();
+
+		if (Dist < NearestDistance)
+		{
+			NearestDistance = Dist;
+			NearestBuildingIndex = i;
+			NearestCentroid = Centroid;
+		}
+	}
+
+	if (NearestBuildingIndex == INDEX_NONE)
+	{
+		return;
+	}
+
+	// Already close enough
+	if (NearestDistance <= MaxNearestDistanceMeters)
+	{
+		return;
+	}
+
+	FVector2D DesiredPosition = FVector2D::ZeroVector;
+
+	// Keep direction and reduce the radius to MaxNearestDistanceMeters
+	const FVector2D Dir = NearestCentroid.GetSafeNormal();
+	if (!Dir.IsNearlyZero())
+	{
+		DesiredPosition = Dir * MaxNearestDistanceMeters;
+	}
+
+	const FVector2D Delta = DesiredPosition - NearestCentroid;
+
+	for (FBuildingFeature& B : Buildings)
+	{
+		ShiftPoints(B.Footprint, Delta);
+	}
+
+	for (FRoadFeature& R : Roads)
+	{
+		ShiftPoints(R.Centerline, Delta);
+	}
+}
+
 /*
 * Add actors to chunk(s) based on their bounds
 * Actors can be added to multiple chunks to avoid 'goofy' pop in
@@ -511,6 +611,8 @@ void AWorldGenerator::ParseOSM()
 	ParsedRoads.Empty();
 
 	UFeatureBuilder::BuildFeatures(Nodes, Ways, ParsedBuildings, ParsedRoads);
+	// Recenter features - sets nearest building to a max distance of 50.0f
+	RecenterLocalFeaturesForSpawn(ParsedBuildings, ParsedRoads, 50.0f);
 
 	UE_LOG(LogTemp, Warning, TEXT("Built features: %d Buildings, %d Roads"),
 		ParsedBuildings.Num(),
